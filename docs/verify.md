@@ -1,36 +1,38 @@
-# 校验下载
+# 文件校验
 
-请从 [v1.0.4 发布页](https://github.com/uoiangan/yubai/releases/tag/v1.0.4) 下载目标文件和 `SHA256SUMS.txt`。校验文件内容与发布页中的摘要一致后再打开。
+从 [1.0.4 发布页](https://github.com/uoiangan/yubai/releases/tag/v1.0.4) 下载应用和 [SHA256SUMS.txt](https://github.com/uoiangan/yubai/releases/download/v1.0.4/SHA256SUMS.txt)。文件的 SHA-256 用于核对下载内容，证书指纹用于核对 Android 安装包的签名者。
 
-## 文件摘要
+## 核对下载文件
 
-在下载目录中使用 Windows PowerShell 计算所下载文件的 SHA-256，与 `SHA256SUMS.txt` 对应行比较。只下载了其中一个文件时，只需运行对应命令。
+在 Windows 上，打开下载目录，在 PowerShell 中运行与所下载文件对应的命令。
 
 ```powershell
 Get-FileHash -Algorithm SHA256 -LiteralPath ./yubai-community-1.0.4.apk
 Get-FileHash -Algorithm SHA256 -LiteralPath ./yubai-1.0.4.html
 ```
 
-Linux 上下载清单中的全部文件后，可在同一目录使用 `sha256sum -c SHA256SUMS.txt`。
+将输出中的 `Hash` 与 `SHA256SUMS.txt` 中同名文件的摘要比较，字母大小写不影响结果。若不一致，请勿打开或安装该文件。
 
-## Android 签名
+在 Linux 上，将校验清单和清单列出的全部文件放在同一目录，运行 `sha256sum -c SHA256SUMS.txt`。
 
-Android 包名为 `cn.yubai.ledger.community`。使用 Android SDK Build Tools 中的 `apksigner` 验证安装包签名并打印证书。
+## 验证 Android 签名
+
+开源版包名为 `cn.yubai.ledger.community`。使用 Android SDK Build Tools 中的 `apksigner` 验证 APK 签名。
 
 ```sh
 apksigner verify --verbose --print-certs yubai-community-1.0.4.apk
 ```
 
-开源版签名证书的 SHA-256 指纹如下。
+验证通过后，核对 `Signer #1 certificate SHA-256 digest` 是否与下方指纹一致。
 
 ```text
 69614475b410ebe96fcbbe0b453922fab0dbe5c2befbfbca2565bef50e1e9154
 ```
 
-请核对 `Signer #1 certificate SHA-256 digest`。安装包本身的摘要随版本改变。签名证书可以单独[下载并查看](../certificates/yubai-community.pem)，无需在设备上安装证书。
+如果签名验证失败或指纹不符，请停止安装并检查文件来源。[自行构建的 APK](build.md) 使用构建者自己的签名证书。
+
+也可以下载[签名证书](https://github.com/uoiangan/yubai/releases/download/v1.0.4/yubai-community.pem)，使用 JDK 中的 `keytool` 查看。无需在手机上安装证书。
 
 ```sh
 keytool -printcert -file yubai-community.pem
 ```
-
-若签名验证失败或指纹不符，请先停止安装并核对下载来源。自行从源码构建的包使用构建者自己的证书，见[构建说明](build.md)。
