@@ -2,7 +2,7 @@
 
 鱼白是一款离线记账应用。无需注册，账本保存在本机。
 
-[下载 Android 版](https://github.com/uoiangan/yubai/releases/download/v1.0.4/yubai-community-1.0.4.apk) · [下载网页版](https://github.com/uoiangan/yubai/releases/download/v1.0.4/yubai-1.0.4.html) · [更新日志](https://github.com/uoiangan/yubai/releases/tag/v1.0.4)
+[下载 Android 版](https://github.com/uoiangan/yubai/releases/download/v1.0.4/yubai-community-1.0.4.apk) · [下载网页版](https://github.com/uoiangan/yubai/releases/download/v1.0.4/yubai-1.0.4.html) · [更新日志](CHANGELOG.md)
 
 ![鱼白记账的概览、日历、报告和钱包界面，使用示例账本](docs/preview.png)
 
@@ -21,7 +21,7 @@
 
 ## 安装与备份
 
-Android 安装包适用于 Android 10 及以上版本，可与原版同时安装。网页版是一个独立的 HTML 文件，下载后用 Chrome 或 Edge 打开即可。[校验下载文件](docs/verify.md)
+[Android 安装包](https://github.com/uoiangan/yubai/releases/tag/v1.0.4)适用于 Android 10 及以上版本，可与原版同时安装。网页版是一个独立的 HTML 文件，下载后用 Chrome 或 Edge 打开即可。[校验下载文件](docs/verify.md)
 
 Android 版和网页版不会自动同步账本。换机、卸载应用、清除数据、更换浏览器或移动 HTML 文件前，请在「设置 → 本地备份」中导出日常账本。
 
