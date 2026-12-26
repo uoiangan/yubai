@@ -1,0 +1,168 @@
+/* An editor keeps its heading and actions anchored. Long content owns the scroll area. */
+.fixedForm{display:flex;flex-direction:column;overflow:hidden;height:calc(var(--bodyH,660px) + var(--bot));overflow-anchor:none}
+.fixedForm>.sheetHead{flex:none}
+.fixedForm>.formScroll{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;overflow-anchor:none;scroll-padding:14px 0 20px;padding-bottom:8px}
+.formFoot{display:flex;align-items:center;gap:12px;padding:10px var(--pad) calc(16px + var(--bot));flex:none;background:var(--sheet)}
+.formFoot button{margin:0}
+.formFoot .secondary{font-size:13px;background:transparent;width:auto;flex:none}
+.fixedForm[data-screen=account]{--bodyH:668px}
+.fixedForm.editAccount{--bodyH:613px}
+.fixedForm[data-screen=trade]{--bodyH:675px}
+.fixedForm[data-screen=foreignEntry]{--bodyH:663px}
+.fixedForm[data-screen=api]{--bodyH:721px}
+.fixedForm[data-screen=billForm]{--bodyH:768px}
+.fixedForm[data-screen=search]{height:min(90cqh,980px)}
+.fixedForm[data-screen=search] .formScroll{display:flex;flex-direction:column;padding-bottom:var(--bot)}
+.fixedForm[data-screen=search] .searchbox{flex:none}
+.findLedger .matches{flex:1;overflow:auto;overscroll-behavior:contain;min-height:0;padding-bottom:16px}
+.customDate .yearGrid{height:calc(clamp(209px,31cqh,320px) + 34px)}
+/* A short status gets the same line whether it's a quote, a prompt or a response. */
+.replyBar{display:flex;align-items:center;gap:8px;height:46px;margin-bottom:6px}
+:is(#reply,.parseReply),:is(#reply,.parseReply):not(:empty){height:46px;overflow:auto;line-height:21px;padding:1px 0 3px;margin-bottom:6px;overscroll-behavior:contain}
+.replyBar :is(#reply,.parseReply),.replyBar :is(#reply,.parseReply):not(:empty){flex:1;min-width:0;height:100%;margin-bottom:0}
+:is(#reply,.parseReply):empty:before{content:'识别后先核对金额和账户，再确认记账。';color:var(--muted);font-size:13px}
+.carryLink{flex:none;gap:4px;font-size:12.5px;font-weight:610;color:var(--deep);background:var(--hover);border-radius:14px;padding:0 10px;min-height:34px;white-space:nowrap;position:relative}
+.carryLink:before{content:"";position:absolute;inset:-5px -3px}
+.carryLink[hidden],.replyBar:has(#reply:empty) .carryLink,.assistant:has(#sentence:placeholder-shown) .carryLink{display:none}
+.tradeRate{min-height:76px;display:grid;align-content:center}
+.fxReview .fxStatus{min-height:96px}
+.purseWrap>.segment{width:100%;height:42px}
+.purseWrap .segment button{font-size:14px}
+.settleTitle{margin-top:11px}
+.settledRows .pair,.purseFields .field{min-height:52px}
+.settledRows b{font-size:14px}
+.purseWrap .currencyOptions{border-top:none}
+.currencyOptions summary{height:52px}
+.purseWrap .purseFields{margin-top:0;border-top:1px solid var(--hair)}
+.currencyOptions>div{min-height:90px;max-height:clamp(149px,22cqh,245px);overflow:auto;align-content:start;padding:2px 0 9px}
+.currencyOptions[open]>div:has(+.emptyMoney:not([hidden])){display:none}
+.purseWrap .subnote{font-size:13px;line-height:1.58;margin-top:10px}
+.fixedForm[data-screen=account] .help{padding-top:11px;margin:15px 0 0;border-top:1px solid var(--hair)}
+/* Android paints to the four edges. Insets protect controls, not the page backgrounds. */
+#app.edge{--side:max(var(--left),var(--right));--pad:max(clamp(16px,5.4cqw,26px),var(--side) + 8px)}
+.edge #main{position:absolute;inset:var(--top) 0 var(--navInset);height:auto;container-type:size}
+.edge #main>.hero,.edge #main>.page,.edge #main:after{--top:0px;--bot:0px}
+.edge #navigation{padding:0 calc(var(--right) + 8px) var(--navInset) calc(var(--left) + 8px)}
+.edge :is(#layer,#pickerLayer,#parents,.leaving){bottom:var(--keyboard)}
+.edge .entryPage{--pad2:max(clamp(12px,4.4cqw,20px),var(--side) + 8px)}
+.edge :is(.sheetHead,.pickerHead){padding-inline:max(14px,var(--side) + 5px)}
+.edge .picker{padding-inline:var(--left) var(--right)}
+.edge .picker .pickerHead{padding-inline:14px}
+.edge .entryTop .segment{max-width:calc(100cqw - 2 * var(--pad2) - 87px)}
+.edge.typing .sheet,.edge.typing .picker{scroll-behavior:auto}
+.edge.typing .sheet.entry{scroll-padding-top:var(--entry-top)}
+.edge.typing .sheet.entry .entryBottom{padding-bottom:14px}
+#app.edge:not([data-tab=home]),#app.edge.paperEdge{background:var(--card)}
+/* The flight shares the original SVG, so it remains sharp down to toolbar size. */
+#leapSplash .launchPaper{position:absolute;inset:0;background:#fffbf5}
+#leapSplash canvas{position:absolute;inset:0}
+.flightMark{position:absolute;pointer-events:none;transform-origin:50% 50%;will-change:transform}
+.flightMark svg{width:100%;height:100%;display:block}
+.flightMark.onPaper{border-radius:50%;background:#fffbf5}
+/* One search field. Typing stays local. Only the separate action sends a query. */
+.findLedger .searchbox{padding-right:4px;margin-bottom:2px;gap:7px}
+.findLedger .searchbox input{font-size:14px;min-height:50px}
+.askSearch{font-weight:620;min-width:90px;gap:4px;color:var(--card);background:var(--deep);font-size:13px;min-height:42px;border-radius:13px;padding:0 10px;flex:none}
+.askSearch.waiting{background:var(--hover);color:var(--deep)}
+.searchStatus{display:flex;align-items:center;gap:5px;flex:none;min-height:46px}
+.findLedger .queryNote{flex:1;font-size:12.5px;line-height:18px;max-height:40px;overflow:auto;color:var(--muted);overflow-wrap:anywhere}
+.queryNote.error{color:var(--warn)}
+.searchTools{width:40px;height:40px;color:var(--muted);position:relative}
+.searchTools:before{content:"";position:absolute;inset:-2px}
+.findGroup{display:flex;align-items:baseline;padding:13px 0 2px;gap:8px;font-size:14px}
+.findGroup small{font:540 13px var(--num);color:var(--muted)}
+.findLedger .clues,.findHint{font-size:13px;line-height:1.7;color:var(--deep);padding:7px 0 11px;overflow-wrap:anywhere;border-bottom:1px solid var(--hair)}
+.findHint{color:var(--muted)}
+.searchSummary{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;margin:4px 0 6px;border-radius:14px;background:color-mix(in srgb,var(--bg2) 56%,var(--card));box-shadow:inset 0 0 0 .5px var(--hair);font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+.summaryStats{display:flex;align-items:center;flex-wrap:wrap;gap:3px 10px;min-width:0}
+.summaryStats b{color:var(--ink);font:610 12.5px var(--num)}
+.summaryStats b.in{color:var(--gain)}
+.clearFilter{flex:none;font-size:12px;font-weight:610;color:var(--accent);min-height:28px;padding:0 8px;border-radius:10px;background:var(--hover);position:relative;white-space:nowrap}
+.clearFilter:before{content:"";position:absolute;inset:-8px -4px}
+.matches .moreResults,.inside .moreResults{width:100%;min-height:48px}
+.matches .searching{display:grid;place-items:center;padding:56px;color:var(--deep)}
+.matches .searching svg{animation:findPulse 950ms ease-in-out alternate infinite}
+@keyframes findPulse{from{opacity:.35;transform:scale(.88)}to{opacity:1;transform:scale(1)}}
+.apiPreset .pair{min-height:55px}
+.apiPreset .pair b{max-width:72%;font:550 14px var(--num);overflow-wrap:anywhere;line-height:1.45;text-align:right}
+@container (max-width:350px){
+ .findLedger .searchbox{padding-left:9px;gap:4px}
+ .askSearch{min-width:80px;padding:0 6px}
+ .findLedger .searchbox input{font-size:13px}
+}
+.formScroll:after{content:'';display:block;height:var(--tail,0px);flex:none}
+.maker .networkTitle .centuryChoice{min-height:34px}
+.maker .networkTitle input{font-size:13px;background:var(--bg2);border-radius:8px;color:var(--ink);max-width:61%;text-align:right;padding:0 10px;height:31px}
+.currencyOptions[open]>div,.currencyOptions[open]>.emptyMoney{height:clamp(149px,22cqh,245px);margin:0}
+.edge.typing .entryPage:has(#note:focus) .keypad,.entryPage.keypadHidden .keypad{display:none}
+.edge.typing .entryPage:has(#note:focus) .entryHead,.entryPage.keypadHidden .entryHead{flex:1}
+.edge.typing .entryPage:has(#note:focus) .entryBottom,.entryPage.keypadHidden .entryBottom{gap:7px;padding-top:10px}
+.warnText{color:var(--warn)}
+/* A drawer can scroll all the way to the end, but its text never meets the system handle.
+   The bottom edge belongs to the moving panel so it travels with the panel on dismissal. */
+.edge .paletteVeil:after,
+.edge .sheet:not(.fixedForm):after,
+.edge .picker:not(.pick-skin):not(:has(>.moneyFilter)):after{
+  content:"";display:block;position:sticky;z-index:4;bottom:0;pointer-events:auto;
+  height:var(--bot);margin-top:calc(-1 * var(--bot));background:var(--sheet)
+}
+.edge .picker:not(.pick-skin):not(:has(>.moneyFilter)){padding-bottom:0}
+.edge .picker:not(.pick-skin):not(:has(>.moneyFilter)):after{margin-top:20px}
+.edge .sheet:not(.fixedForm),.edge .picker{scroll-padding-bottom:calc(20px + var(--bot))}
+/* Keep the gesture inset opaque. Only the shadow extends over scrolling
+   content, so the fade adds no hit area and never moves the footer. */
+.edge .paletteVeil::after,
+.edge .sheet:is([data-screen=settings],.edgeFade):not(.fixedForm)::after,
+.edge .picker.edgeFade:not(.pick-skin):not(:has(>.moneyFilter))::after{
+  --fade-px:min(1px,var(--bot));
+  box-shadow:0 calc(-2 * var(--fade-px)) 0 var(--sheet),
+             0 calc(-4 * var(--fade-px)) calc(4 * var(--fade-px)) var(--sheet),
+             0 calc(-7 * var(--fade-px)) calc(9 * var(--fade-px)) var(--sheet)
+}
+.sheet[data-screen=settings] .compact>:is(.opt,.field){min-height:52px}
+#app:not(.edge) .sheet[data-screen=settings]:not(.fixedForm):after{
+  content:"";display:block;position:sticky;z-index:4;bottom:0;pointer-events:none;
+  height:18px;margin-top:-18px;background:linear-gradient(transparent,var(--sheet) 88%)
+}
+.findLedger .clues{display:flex;flex-wrap:wrap;gap:3px 12px}
+.clues span{max-width:100%}
+.clues span:not(:first-child){position:relative}
+.clues span:not(:first-child):before{content:"";position:absolute;width:3px;height:3px;border-radius:50%;left:-7px;top:10px;background:currentColor;opacity:.38}
+
+/* The native artwork owns the screen until landing. Layout still runs, but an
+   invisible WebView should neither animate nor allocate the dashboard's layers. */
+#app.nativeCover :is(#main,#navigation,#actionBar,#scrollEdge){visibility:hidden}
+#app.nativeCover :is(#main,#navigation,#scrollEdge),#app.nativeCover :is(#main,#navigation) *{
+ animation:none!important;transition:none!important;will-change:auto!important;backdrop-filter:none!important
+}
+/* Each plan has its own selection. Reserve two short lines so switching
+   modes never moves the next field or the submit button. */
+.billingMode{border-block:1px solid var(--hair);margin:0;padding:3px 0 10px}
+.billingMode>.field{min-height:49px}
+.billingMode .segment{width:min(193px,67%);flex:none}
+.billingMode .segment button{font-size:13px}
+.billingHint{font-size:12.5px;line-height:1.55;color:var(--muted);min-height:3.1em;margin:2px 0 0}
+.billDetail .billingMode{margin-bottom:4px}
+.billDetail .paperFrame{width:clamp(151px,21cqh,204px);margin:8px auto 18px}
+.billHistory b{color:var(--accent)}
+.autoTag{display:inline-block;padding:1px 6px;vertical-align:2px;margin-left:7px;border-radius:9px;font-size:10.5px;color:var(--deep);background:var(--hover);font-weight:550;font-style:normal}
+@container (width < 361px){
+ .billingMode .segment button{font-size:12px}
+ .billingMode>.field{gap:5px}
+ .billingHint{font-size:12px}
+}
+
+.firstQuick{background:var(--bg);color:var(--deep);border-radius:16px;gap:7px;width:100%;min-height:50px;font-size:14px}
+.guideBody{min-height:min(276px,54cqh)}
+.guide h2{font-size:23px;letter-spacing:-.03em;margin:12px 0 19px}
+.steps,.guideRow,.guideRow b{display:flex;align-items:center}
+.steps{gap:5px;color:var(--muted)}
+.steps i{width:23px;height:4px;background:var(--hair);border-radius:4px}
+.steps i.lit{background:var(--accent)}
+.steps small{margin-left:6px;font-variant-numeric:tabular-nums}
+.guideRow{gap:13px;align-items:flex-start;margin:17px 0}
+.guideRow b{background:var(--hover);border-radius:15px;width:43px;height:43px;justify-content:center;color:var(--deep);flex:none}
+.guideRow p{margin:0;line-height:1.65;font-size:15px;color:var(--ink)}
+.guideFoot{display:grid;grid-template-columns:1fr 1.7fr;gap:12px;align-items:center}
+.guideFoot button{margin:0}
+#leapSplash{outline:none}

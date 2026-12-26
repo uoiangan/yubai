@@ -1,0 +1,480 @@
+/* The sheet of paper holds the numbers. Only controls and the moving edges catch light. */
+:root{
+ --spring:cubic-bezier(.26,.76,.25,1.14);--settle:cubic-bezier(.24,.73,.28,1.08);
+ --rim:#ffffffde;--tip:#fff9;--rim-shadow:#25304030;
+ --milk:rgba(249,251,254,.28);--glass-ink:#323e49;
+ --surfaceShadow:0 1px 3px #16283d12,0 5px 14px -6px #131c2d24;
+ --inlay:inset 0 1.5px 1px var(--rim),inset 1px 0 1px var(--tip),inset -1px -1.5px 1px var(--tip),inset 0 -2px 3px -2px var(--rim-shadow);
+}
+:root[data-theme=dark]{
+ --rim:#f1f6ff53;--tip:#ecf4fe24;--rim-shadow:#0007;
+ --milk:rgba(45,57,74,.33);--glass-ink:#edf0f5;
+ --surfaceShadow:0 2px 4px #0002,0 7px 14px -6px #0005;
+}
+html{overscroll-behavior:none}
+/* A separate composited strip obscures text progressively BEFORE it meets the cutout.
+   Mask the blur itself too, otherwise the bottom edge of the filter appears as a seam. */
+#scrollEdge{
+ --paper:0%;--sky:color-mix(in srgb,var(--card) var(--paper),var(--bg));
+ --feather:clamp(34px,5.3cqh,51px);
+ pointer-events:none;position:absolute;z-index:3;inset:0 0 auto;opacity:0;visibility:hidden;
+ height:calc(var(--top) + var(--feather));
+ background:linear-gradient(var(--sky) 0 calc(var(--top) + 1px),color-mix(in srgb,var(--sky) 78%,transparent) calc(var(--top) + 9px),transparent 100%);
+ mask-image:linear-gradient(#000 0 calc(var(--top) + 5px),#0009 calc(var(--top) + var(--feather)*.42),#0002 calc(var(--top) + var(--feather)*.78),transparent 100%);
+}
+#scrollEdge.active{visibility:visible;backdrop-filter:blur(8px) saturate(1.14)}
+.desktop #app.scrolled:not(.modal) #status{background:none}
+.edgeFade:is(.formScroll,.skinBody,.matches,.serviceGrid,.choiceList,.moneyList,.safeView){
+ mask-image:linear-gradient(transparent,#000c 11px,#000 22px)
+}
+/* The search scroller ends exactly at the system gesture area. Keep the
+   last item fully readable when scrolled to the bottom, even with an IME. */
+.findLedger .matches{
+ --fade-in:#000 0;
+ padding-bottom:26px;scroll-padding-bottom:26px;
+ mask-image:linear-gradient(var(--fade-in),#000 calc(100% - 25px),#000b calc(100% - 15px),#0002 calc(100% - 6px),transparent calc(100% - 2px))
+}
+.findLedger .matches.edgeFade{--fade-in:transparent,#000c 11px,#000 22px}
+.sheetHead:after,.pickerHead:after{
+ content:"";position:absolute;pointer-events:none;left:0;right:0;top:calc(100% - 1px);height:23px;
+ background:linear-gradient(var(--sheet),transparent);
+ mask-image:linear-gradient(black,transparent);opacity:0;transition:opacity .3s ease
+}
+.edgeFade>:is(.sheetHead,.pickerHead):after{opacity:1;backdrop-filter:blur(5px)}
+/* The control bar floats above the feed. The system gesture inset keeps the paper tone. */
+#navigation,.edge #navigation{
+ --gutter:clamp(16px,4.45cqw,23px);--gap:8px;overflow-x:clip;
+ border:0;pointer-events:none;padding:0 calc(var(--right,0px) + var(--gutter)) calc(var(--bot) + var(--gap)) calc(var(--left,0px) + var(--gutter));
+ background:linear-gradient(0deg,var(--card) 0 calc(var(--bot) + 1px),color-mix(in srgb,var(--card) 31%,transparent) calc(var(--bot) + 24px),transparent 91%)
+}
+.edge #navigation{--bot:var(--navInset)}
+#navigation:after{
+ content:"";position:absolute;inset:auto 0 0;height:calc(var(--bot) + var(--gap));pointer-events:none;
+ background:linear-gradient(to top,var(--card) 0 calc(var(--bot) + 1px),transparent);
+}
+/* Two distinct refractions. The rail samples the scrolling ledger. The bead
+   above it bends that result again while the text stays on a sharp plane. */
+nav{
+ --railEdge:#3d4e6c49;--railTint:#e6ecf122;
+ --liquid:#2e589725;--caustic:#97b9e88a;--rimDark:#09234b5e;--glow:#ffffffeb;
+ position:relative;pointer-events:auto;touch-action:none;overscroll-behavior:none;
+ --railHeight:65px;height:var(--railHeight);border-radius:46px;padding:0 6px;background:none;
+ transform:translateZ(0);transform-origin:50% 58%;transition:transform .56s var(--spring);
+ box-shadow:0 0 0 .65px var(--railEdge);
+}
+:root[data-theme=dark] nav{
+ --railEdge:#eef5fe3d;--railTint:#181e2751;--liquid:#5489d821;
+ --caustic:#719ee783;--rimDark:#050e1b94;--glow:#dceafeb3;
+ box-shadow:0 0 0 .7px var(--railEdge);
+}
+/* Use a continuous two-cap gradient for the outer shadow. A large blurred
+   box-shadow can return one solid rectangular backing tile in WebView.
+   No backdrop blur or color overlay is applied inside this underlay. */
+nav .navShade{
+ position:absolute;inset:-16px;z-index:-2;pointer-events:none;
+ --r:calc(var(--railHeight)/2 + 16px);
+ --middle:calc(100% - 2*var(--r));
+ --edge:transparent calc(100% - 17px),#0f1f344a calc(100% - 16px),
+   #0d1f3533 calc(100% - 14px),#0f1e371c calc(100% - 11px),#0f21370a calc(100% - 6px),transparent;
+ background:
+   radial-gradient(circle var(--r) at right center,var(--edge)) left center / var(--r) 100%,
+   radial-gradient(circle var(--r) at left center,var(--edge)) right center / var(--r) 100%,
+   linear-gradient(0deg,var(--edge)) center top / var(--middle) 50%,
+   linear-gradient(180deg,var(--edge)) center bottom / var(--middle) 50%;
+ background-repeat:no-repeat;
+ mask-image:linear-gradient(180deg,#0004,#0007 51%,#000 87%);
+}
+:root[data-theme=dark] nav .navShade{
+ --edge:transparent calc(100% - 17px),#000a calc(100% - 16px),
+   #0007 calc(100% - 13px),#0004 calc(100% - 9px),transparent;
+}
+nav:before,nav:after,.navLens:before,.navLens:after{content:"";pointer-events:none;position:absolute;inset:0;border-radius:inherit}
+nav:before{
+ z-index:-1;
+ background:
+   radial-gradient(ellipse 88% 40% at 43% 105%,var(--tip),transparent),
+   linear-gradient(171deg,var(--rim),transparent 22% 70%,var(--tip)),
+   linear-gradient(0deg,#24334c12,transparent 24% 70%,#ffffff20),var(--railTint);
+ backdrop-filter:blur(2.25px) saturate(1.55) contrast(1.015) var(--optics,brightness(1));
+ box-shadow:inset 0 1.75px 1px var(--glow),inset 0 -1.75px 1.5px var(--rim),inset 2px 0 2px var(--tip),
+   inset -2px 0 2px var(--tip),inset 0 5px 8px -6px var(--rimDark),inset 0 -7px 8px -7px var(--railEdge);
+}
+nav:after{
+ z-index:0;padding:1.6px;
+ background:linear-gradient(139deg,var(--glow) 7%,transparent 23%,var(--tip) 47%,transparent 62%,var(--glow) 85%,transparent);
+ mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);mask-composite:exclude;
+}
+nav.tracking{transform:translate3d(0,-1.6px,0) scale(1.013,1.026);transition-duration:.265s}
+nav.tracking:after{opacity:.93}
+.navLens{
+ position:absolute;z-index:1;pointer-events:none;inset:5px auto 5px 6px;width:calc(20% - 2.4px);
+ border-radius:100px;transform-origin:center;will-change:transform;
+ background:
+   radial-gradient(ellipse 84% 74% at 50% 105%,var(--caustic) -26%,transparent 71%),
+   linear-gradient(173deg,var(--tip),transparent 33% 73%,#dbe6f91f),var(--liquid);
+ backdrop-filter:saturate(1.47) var(--lensOptics,brightness(1));
+ box-shadow:0 .4px 0 .65px var(--railEdge),0 1px 3px #0a1d4132,0 4px 8px -4px #0a1e445c,
+   inset 0 2px 2px var(--glow),inset 0 -2px 1.7px var(--rim),inset 0 7px 7px -7px var(--rimDark),
+   inset 2px 0 2px var(--tip),inset -2px 0 1.5px var(--tip),inset 0 -5px 6px -5px var(--rimDark);
+ transition:box-shadow .48s,background-color .46s,opacity .42s;
+}
+.navLens:before{
+ padding:1.7px;
+ background:conic-gradient(from 20deg,var(--glow),transparent 15%,var(--rimDark) 22%,var(--glow) 34%,var(--rim) 48%,transparent 56%,var(--rimDark) 66%,var(--glow) 79%,var(--glow));
+ mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);mask-composite:exclude
+}
+.navLens:after{
+ background:radial-gradient(ellipse 55% 27% at 35% 0%,var(--glow) 1%,transparent 99%),
+   radial-gradient(ellipse 49% 14% at 65% 96%,var(--glow),transparent);
+ opacity:.67;transition:opacity .38s
+}
+nav.tracking:not(.assistantPress) .navLens{
+ background-color:#b8d8f414;
+ box-shadow:0 0 0 .75px var(--railEdge),0 1px 3px #04162b70,0 6px 12px -4px #0b21386e,
+  inset 0 2px 1px var(--glow),inset 0 -2px 2px var(--glow),inset 0 8px 8px -6px var(--rimDark),
+  inset 2px 0 2px var(--rim),inset -2px 0 2px var(--rim),inset 0 -6px 5px -4px var(--rimDark);
+ transition-duration:.23s
+}
+nav.tracking .navLens:after{opacity:1}
+nav.scrub.away .navLens{opacity:.72}
+/* A single light texture rides above the optical layers, under the glyphs.
+   Moving the texture does not invalidate the displacement maps. */
+.glassBeam{
+ position:absolute;inset:0;pointer-events:none;overflow:hidden;border-radius:inherit;container-type:size;
+ z-index:1;opacity:0;visibility:hidden;transition:opacity .34s ease-out,visibility 0s linear .34s;
+}
+.glassBeam>span{
+ position:absolute;inset:50% auto auto 50%;width:128px;height:88px;margin:-44px 0 0 -64px;pointer-events:none;
+ background:
+  radial-gradient(ellipse 18px 13px at center,#fff 1%,#ffffffed 14%,#ffffff00 98%),
+  radial-gradient(ellipse 61px 44px at center,#ffffffeb 8%,#fcfdffa3 42%,#d7e2ed36 66%,transparent 100%);
+}
+:root[data-theme=dark] .glassBeam>span{
+ background:
+  radial-gradient(ellipse 15px 12px at center,#fff9,#f6fbff00),
+  radial-gradient(ellipse 64px 44px at center,#f3faff70 4%,#deeefe39 50%,transparent);
+}
+nav.tracking:not(.away)>.glassBeam,#actionBar.holding:not(.away)>.glassBeam,.segment.pressedGlass>.glassBeam{
+ opacity:.92;visibility:visible;transition:opacity .085s ease-out
+}
+.segment>.glassBeam{z-index:0}
+.segment>.glassBeam>span,#actionBar>.glassBeam>span{background-size:100% 100%;opacity:.82}
+nav button{
+ z-index:2;gap:2px;color:var(--glass-ink);position:relative;font-size:11px;min-width:0;touch-action:none;
+ border-radius:40px;transition:color .16s,transform .44s var(--spring);text-shadow:0 0 4px var(--sheet)
+}
+nav button:not(.add) svg{width:22px;height:22px}
+nav button.active{color:var(--deep)}
+.dockIcon{display:block;position:relative;width:22px;height:22px;pointer-events:none;flex:none}
+.dockIcon svg{position:absolute;inset:0;overflow:visible}
+.dockFill{fill-opacity:0;transition:fill-opacity .16s ease-out}
+.dockDots{opacity:1;transition:opacity .12s ease-out}
+nav .active .dockFill{fill-opacity:1}
+nav .active .dockDots{opacity:0}
+.dock-report svg{transform-origin:50% 84.17%}
+.dock-wallet svg:first-child{transform-origin:center 33%}
+nav .active .dock-home{animation:dockLift .41s var(--settle)}
+nav .active .dock-calendar{animation:dockLeaf .39s var(--settle);transform-origin:50% 24%}
+nav .active .dock-wallet{animation:dockLift .37s var(--settle)}
+nav .active .dock-wallet svg:first-child{animation:dockInsert .42s var(--settle)}
+nav .active .dock-report svg{animation:dockBars .34s cubic-bezier(.28,.7,.2,1) backwards}
+nav .active .dock-report svg:nth-child(2){animation-delay:45ms}
+nav .active .dock-report svg:nth-child(3){animation-delay:90ms}
+@keyframes dockBars{0%{transform:scaleY(.46)}66%{transform:scaleY(1.105)}100%{transform:scaleY(1)}}
+@keyframes dockLift{0%{transform:translateY(1px) scale(.92)}57%{transform:translateY(-1.25px) scale(1.055)}100%{transform:none}}
+@keyframes dockLeaf{0%{transform:scaleY(.8)}58%{transform:scaleY(1.085)}100%{transform:none}}
+@keyframes dockInsert{0%{transform:translateY(1.25px)}41%{transform:translateY(-2.1px) rotate(-3deg)}100%{transform:none}}
+nav.scrub button.active{color:var(--glass-ink)}
+/* Keep the opal face out of the moving lens's displacement field. */
+nav .add,nav .navCore{width:50px;height:50px;border-radius:50%;transition:transform .5s var(--spring)}
+nav .add{background:none;color:#264679}
+nav .navCore{
+ position:absolute;inset:0;margin:auto;pointer-events:none;z-index:2;overflow:hidden;
+ background:
+   radial-gradient(ellipse 70% 72% at 20% 82%,#85ace3ac,transparent 94%),
+   radial-gradient(ellipse 74% 65% at 93% 15%,#bddaf899,transparent 92%),
+   radial-gradient(ellipse 71% 59% at 84% 97%,#d4e8fcab,transparent 90%),
+   linear-gradient(145deg,#fcffffed,#e1f0ff8c 62%,#e0ebfdba),#fafeffe3;
+ box-shadow:inset 0 1.5px 1px #ffffffea,inset 1px 0 1px #fff9,inset -1px 0 1px #fffd,
+   inset 0 -1.7px 1px #ffffffa6,0 0 0 .65px #3d6fa847,0 2px 4px #1f41771c,0 5px 11px -6px #2d5b9b4d;
+}
+nav .add svg{width:27px;height:27px;transition:transform .5s var(--spring)}
+nav .add:active:not(:disabled),nav.assistantPress:not(.scrub) .navCore{transform:scale(.9)}
+nav.assistantPress:not(.scrub) .add svg{transform:rotate(-9deg) scale(1.08)}
+nav.scrub button:active:not(:disabled){transform:none}
+:root[data-theme=dark] nav .add{color:#f4f8ff}
+:root[data-theme=dark] nav .navCore{
+ background:radial-gradient(ellipse at 17% 92%,#4883d197,transparent 61%),radial-gradient(ellipse at 91% 13%,#a1bfed94,transparent 78%),linear-gradient(142deg,#2d446bcc,#4c657cd9),#1a2637d9;
+ box-shadow:inset 0 1.5px 1px #e6f1febc,inset 0 -1.5px 1.5px #c9defd9e,inset 0 0 0 1px #c7e1fd40,0 2px 8px #0211245e;
+}
+/* A transmitted reflection sweeps behind the glyph, clipped to the opal. */
+nav .navCore i{
+ position:absolute;inset:0;transform:translateX(-100%);
+ background:radial-gradient(ellipse 39% 62% at 44% 96%,#fff9,transparent),
+   radial-gradient(ellipse 36% 80% at 55% 10%,#fffd,transparent);
+}
+:root[data-theme=dark] nav .navCore i{opacity:.36}
+@container (max-height:720px){nav{--railHeight:56px}#navigation,.edge #navigation{--gap:5px}nav .add,nav .navCore{width:45px;height:45px}}
+@container (max-width:355px){nav .add,nav .navCore{height:44px;width:44px}.navLens{inset-block:7px}}
+/* The same optical edge on smaller, independent surfaces. */
+/* The global tools never change meaning, order or surface between tabs.
+   A local command stays attached to the title it belongs to. */
+#app .homehead,#app .pagehead{height:60px;padding-top:2px}
+#app .pagehead{justify-content:flex-start;gap:12px;margin-bottom:10px}
+#app .wallet .pagehead{margin-bottom:4px}
+.contextAction{
+ min-height:40px;min-width:44px;padding:0 6px;gap:3px;letter-spacing:0;font-size:13px;font-weight:620;
+ white-space:nowrap;color:var(--accent);border-radius:19px;position:relative;
+}
+.contextAction:before{content:"";position:absolute;inset:-4px}
+.contextAction:active{background:var(--hover)}
+.reportSummary>.kicker{display:flex;align-items:center;justify-content:space-between;min-height:41px}
+.reportSummary .monthControl{margin-right:-8px;align-self:center;color:var(--ink)}
+.reportSummary .monthControl b{font-size:16px;white-space:nowrap}
+/* Mounted beside the scroller, never inside it. Only light and the content
+   below the glass can change as the page moves. */
+#main{scroll-padding-top:calc(var(--top) + 62px)}
+#actionBar{
+ --railEdge:#2c455b58;--railTint:#e4e9f12a;
+ --liquid:#2e589725;--caustic:#97b9e88a;--rimDark:#09234b66;--glow:#fffffffa;
+ z-index:4;position:absolute;right:var(--pad);top:calc(var(--top) + 9px);
+ display:flex;height:44px;gap:0;margin-right:-2px;padding:0 3px;isolation:isolate;
+ border-radius:22px;color:var(--ink);touch-action:manipulation;
+ transform-origin:50% 56%;transition:transform .52s var(--spring);
+ background:
+   radial-gradient(ellipse 86% 46% at 46% 106%,#80a1db36,transparent),
+   linear-gradient(171deg,#fffffff2,transparent 26% 70%,var(--tip)),
+   linear-gradient(0deg,#1d2c4916,transparent 26% 70%,#ffffff2c),var(--railTint);
+ backdrop-filter:blur(2.25px) saturate(1.55) contrast(1.015) var(--toolOptics,brightness(1));
+ box-shadow:0 0 0 .74px var(--railEdge),0 2px 5px -1px #0f1f3426,0 10px 22px -8px #0f243742;
+}
+:root[data-theme=dark] #actionBar{
+ --railEdge:#eef5fe3d;--railTint:#181e2751;--liquid:#5489d821;
+ --caustic:#719ee783;--rimDark:#050e1b94;--glow:#dceafeb3;
+ background:
+   radial-gradient(ellipse 88% 40% at 43% 105%,var(--tip),transparent),
+   linear-gradient(171deg,var(--rim),transparent 22% 70%,var(--tip)),
+   linear-gradient(0deg,#24334c12,transparent 24% 70%,#ffffff20),var(--railTint);
+ box-shadow:0 0 0 .72px var(--railEdge),0 3px 7px -2px #0006,0 10px 20px -8px #0009;
+}
+#actionBar:before,#actionBar:after,#actionBar .toolLens:before,#actionBar .toolLens:after{
+ content:"";pointer-events:none;position:absolute;inset:0;border-radius:inherit;
+}
+#actionBar:before{
+ z-index:0;
+ box-shadow:inset 0 1.75px 1px var(--glow),inset 0 -1.75px 1.5px var(--rim),inset 2px 0 2px var(--tip),
+   inset -2px 0 2px var(--tip),inset 0 5px 8px -6px var(--rimDark),inset 0 -7px 8px -7px var(--railEdge);
+}
+#actionBar:after{
+ z-index:1;padding:1.6px;
+ background:linear-gradient(139deg,var(--glow) 7%,transparent 23%,var(--tip) 47%,transparent 62%,var(--glow) 85%,transparent);
+ mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);mask-composite:exclude;
+}
+#actionBar.holding{transform:translate3d(0,-1px,0) scale(1.016,1.032);transition-duration:.24s}
+#actionBar.holding:after{opacity:.94}
+#actionBar button{width:44px;height:44px;border-radius:50%;position:relative;z-index:2;color:var(--ink)}
+#actionBar button:active{background:transparent}
+#actionBar,#actionBar button{touch-action:none}
+#actionBar .toolLens{
+ position:absolute;pointer-events:none;left:3px;top:3px;bottom:3px;width:calc((100% - 6px)/3);
+ z-index:1;opacity:0;border-radius:100px;transform-origin:center;will-change:transform;
+ background:
+   radial-gradient(ellipse 84% 74% at 50% 105%,var(--caustic) -26%,transparent 71%),
+   linear-gradient(173deg,var(--tip),transparent 33% 73%,#dbe6f91f),var(--liquid);
+ backdrop-filter:saturate(1.47) var(--toolBeadOptics,var(--switchOptics,brightness(1)));
+ box-shadow:0 .4px 0 .65px var(--railEdge),0 1px 3px #0a1d4132,0 4px 8px -4px #0a1e445c,
+   inset 0 2px 2px var(--glow),inset 0 -2px 1.7px var(--rim),inset 0 7px 7px -7px var(--rimDark),
+   inset 2px 0 2px var(--tip),inset -2px 0 1.5px var(--tip),inset 0 -5px 6px -5px var(--rimDark);
+ transition:box-shadow .38s,background-color .36s,opacity .3s;
+}
+#actionBar .toolLens:before{
+ padding:1.6px;
+ background:conic-gradient(from 20deg,var(--glow),transparent 15%,var(--rimDark) 22%,var(--glow) 34%,var(--rim) 48%,transparent 56%,var(--rimDark) 66%,var(--glow) 79%,var(--glow));
+ mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);mask-composite:exclude;
+}
+#actionBar .toolLens:after{
+ background:radial-gradient(ellipse 55% 27% at 35% 0%,var(--glow) 1%,transparent 99%),
+   radial-gradient(ellipse 49% 14% at 65% 96%,var(--glow),transparent);
+ opacity:.67;transition:opacity .32s;
+}
+#actionBar.holding .toolLens{
+ opacity:1;background-color:#b8d8f414;
+ box-shadow:0 0 0 .75px var(--railEdge),0 1px 3px #04162b70,0 6px 12px -4px #0b21386e,
+  inset 0 2px 1px var(--glow),inset 0 -2px 2px var(--glow),inset 0 8px 8px -6px var(--rimDark),
+  inset 2px 0 2px var(--rim),inset -2px 0 2px var(--rim),inset 0 -6px 5px -4px var(--rimDark);
+}
+#actionBar.holding .toolLens:after{opacity:1}
+#actionBar.holding.away .toolLens{opacity:.25}
+#actionBar.holding button:active:not(:disabled){transform:none}
+#actionBar button svg{position:relative;filter:drop-shadow(0 0 2px var(--card))}
+#actionBar button[data-a=add]{color:var(--deep)}
+@container (width < 360px){
+ #app .pagehead{gap:5px}#app .pagehead h1{font-size:24px}
+ #actionBar button{width:41px}
+ .contextAction{font-size:12px;padding-inline:4px}
+}
+@container (height < 785px){
+ #app .homehead,#app .pagehead{height:52px}
+ #actionBar{top:calc(var(--top) + 5px)}
+}
+@container (height < 660px){
+ #app .homehead,#app .pagehead{height:48px}
+ #actionBar{top:calc(var(--top) + 3px)}
+}
+
+
+.sheet,.picker{box-shadow:inset 0 1.5px 1px var(--rim),0 -8px 36px -12px #131f2a2b}
+#layer .sheet.child:not(.entry),.leaving .sheet.child:not(.entry){box-shadow:inset 0 1.5px 1px var(--rim),0 -6px 22px -4px #0d203124}
+.sheetHead,.pickerHead{background:color-mix(in srgb,var(--sheet) 86%,transparent);backdrop-filter:blur(16px) saturate(1.5);border-radius:inherit}
+.sheetHead .iconbtn,.pickerHead .iconbtn,.manualLink{
+ border-radius:40px;background:var(--milk);box-shadow:var(--inlay),0 1px 6px -2px var(--rim-shadow);
+}
+.sheetHead .iconbtn,.pickerHead .iconbtn{height:37px;width:37px}
+.sheetHead .iconbtn:before,.pickerHead .iconbtn:before,.entryTop .iconbtn.glass:before,.manualLink:before{content:"";position:absolute;inset:-5px}
+.manualLink{padding:0 11px;min-height:38px}
+/* A common rim and spectral caustic for segmented controls, filter strips
+   and search. The text layer remains sharp over the moving selection. */
+:root{
+ --capsule-base:color-mix(in srgb,var(--ink) 5%,transparent);
+ --capsule-edge:color-mix(in srgb,var(--ink) 13%,transparent);
+ --capsule-field:linear-gradient(180deg,var(--milk),transparent 43% 76%,var(--tip)),var(--capsule-base);
+ --capsule-glint:inset 0 1.35px 1px var(--rim),inset 0 -1.3px 1px var(--tip),inset 1.25px 0 1.3px var(--tip),inset -1.25px 0 1.3px var(--tip),0 0 0 .65px var(--capsule-edge);
+ --capsule-color:radial-gradient(ellipse 78% 53% at 18% 113%,#749dcf75,transparent),radial-gradient(ellipse 80% 60% at 98% -14%,#b5ccf252,transparent),linear-gradient(180deg,var(--rim),transparent 30% 78%,var(--tip)),color-mix(in srgb,var(--sheet) 36%,transparent);
+}
+:root[data-theme=dark]{
+ --capsule-color:radial-gradient(ellipse 85% 74% at 22% 119%,#3e77bc66,transparent),radial-gradient(ellipse 83% 77% at 97% -18%,#b8d0f342,transparent),linear-gradient(180deg,var(--tip),transparent 42% 80%,var(--tip)),#b0c8e71c;
+}
+.segment,.entryTop .segment{
+ touch-action:pan-y;background:var(--capsule-field);border-radius:100px;
+ box-shadow:inset 0 .9px 2px var(--capsule-edge),0 1px 0 var(--tip);
+ backdrop-filter:blur(1.8px) saturate(1.4);
+}
+.segment i{
+ background:var(--capsule-color);pointer-events:none;transform-origin:center;will-change:transform;
+ box-shadow:var(--capsule-glint),0 2px 4px #15213212,0 4px 8px -5px var(--rim-shadow);
+ backdrop-filter:saturate(1.42) var(--switchOptics,brightness(1));
+}
+.segment i:before{
+ content:"";position:absolute;inset:0;border-radius:inherit;
+ background:linear-gradient(105deg,#7193d427,transparent 28% 75%,#e7a6d522);
+}
+.segment button{border-radius:100px;touch-action:pan-y;transition:color .37s,transform .38s var(--spring);position:relative}
+.segment button:before,.filterRail button:before{content:"";position:absolute;inset:-6px 0}
+.entryTop .segment,.entryTop .segment button{touch-action:none}
+.segment button.chosen{color:var(--deep)}
+.segment.gliding button:active:not(:disabled){transform:none}
+.segment.gliding i{box-shadow:var(--capsule-glint),0 4px 8px -2px var(--rim-shadow)}
+.filterRail button,.currencyTag,.searchbox,.quickDates button{
+ background:var(--capsule-field);box-shadow:var(--capsule-glint);border-radius:100px;
+}
+.filterRail button,.currencyTag{transition:color .32s,box-shadow .35s,transform .42s var(--spring);position:relative}
+.searchbox{backdrop-filter:blur(2px) saturate(1.45);box-shadow:var(--capsule-glint),0 3px 10px -7px var(--rim-shadow)}
+.findLedger .searchbox{padding-left:16px}
+.filterRail button.chosen,.currencyTag.on,.providers button.chosen{
+ color:var(--deep);background:var(--capsule-color),var(--hover);box-shadow:var(--capsule-glint),0 3px 8px -5px var(--rim-shadow);
+}
+.filterRail button.chosen,.currencyTag.on{border:0;box-shadow:var(--capsule-glint),inset 0 0 0 1.4px color-mix(in srgb,var(--deep) 47%,transparent)}
+.askSearch{border-radius:50px;color:#2b4e7f;box-shadow:var(--capsule-glint),0 3px 8px -5px var(--rim-shadow);background:radial-gradient(ellipse at 16% 97%,#71a7d960,transparent 70%),radial-gradient(ellipse at 90% 2%,#a5c0ef65,transparent 80%),#ebf4fcb8}
+:root[data-theme=dark] .askSearch{color:#f1f7fe;background:linear-gradient(120deg,#7da8d142,#91b1df55)}
+.askSearch.waiting{background:var(--hover);color:var(--deep)}
+.networkChoices>button.chosen{outline:none;box-shadow:inset 0 0 0 1.5px var(--accent),0 2px 6px -3px var(--rim-shadow);background:linear-gradient(154deg,#fff,#e6f2fe 75%,#cddbef)}
+:root[data-theme=dark] .networkChoices>button.chosen{background:linear-gradient(154deg,#eef3f8,#d4e0ed 75%,#bed1e5);box-shadow:inset 0 0 0 1.6px var(--accent),0 2px 8px -3px #0006}
+:root[data-theme=dark] .networkChoices>button:not(:has(.networkIcon)).chosen{background:var(--hover);color:var(--deep)}
+.keypad button{box-shadow:inset 0 1px 0 var(--tip),0 1px 2px #222e3e06;border-color:color-mix(in srgb,var(--ink) 7%,transparent)}
+:is(.actions:not(#actionBar),.segment:not([data-segment]),.sheetHead .iconbtn,.pickerHead .iconbtn,.keypad button,.manualLink,.primary,.secondary,.rowTools button,.pickInfo){position:relative}
+:is(.actions:not(#actionBar),.segment:not([data-segment]),.sheetHead .iconbtn,.pickerHead .iconbtn,.keypad button,.manualLink,.primary,.secondary,.rowTools button,.pickInfo):after{
+ content:"";pointer-events:none;position:absolute;inset:0;border-radius:inherit;opacity:0;
+ background:radial-gradient(ellipse 68px 48px at var(--sx,50%) var(--sy,0%),#ffffffe6,transparent 95%);
+ transition:opacity .39s ease
+}
+:is(.actions:not(#actionBar),.segment:not([data-segment]),.sheetHead .iconbtn,.pickerHead .iconbtn,.keypad button,.manualLink,.primary,.secondary,.rowTools button,.pickInfo).pressedGlass:after{opacity:.38;transition-duration:.13s}
+#parents :is(.sheetHead,.segment,.segment i,.searchbox),
+#parents .sheetHead:after,
+#layer[inert] :is(.sheetHead,.segment,.segment i,.searchbox),
+#layer[inert] .sheetHead:after,
+#navigation[inert]:not(.duringRise):not(.behindIntro) nav:before,
+#navigation[inert]:not(.duringRise):not(.behindIntro) .navLens{backdrop-filter:none}
+#parents .sheet *,#layer[inert] *,#navigation[inert]:not(.behindIntro) *{will-change:auto}
+@supports not (backdrop-filter:blur(8px)){
+ nav:before,.segment i,.sheetHead,.pickerHead{background:var(--sheet)}
+}
+@media(prefers-reduced-transparency:reduce){
+ nav:before,.navLens,#actionBar,#actionBar .toolLens,.segment,.segment i,.sheetHead,.pickerHead,.sheetHead:after,.pickerHead:after,.searchbox,:is(#toast,.toastExit){backdrop-filter:none}
+ nav:before,.segment i,.sheetHead,.pickerHead,#actionBar,.searchbox,.segment{background:var(--sheet)}
+ #scrollEdge.active{backdrop-filter:none}
+}
+
+/* Input is acknowledged immediately. Only the release uses the longer spring. */
+button{transition:transform .415s var(--spring),background-color .32s,opacity .25s}
+button:active:not(:disabled){transition-duration:.11s;transition-timing-function:ease-out}
+.keypad button{transition:transform .34s var(--spring),background-color .25s,filter .28s}
+.entryAmount>div{transform-origin:96% 50%}
+.entryTop .iconbtn.glass{background:var(--milk);box-shadow:var(--inlay),var(--surfaceShadow);width:37px;height:37px;position:relative}
+:is(#toast,.toastExit)[data-seat=aboveNav]{top:auto;bottom:calc(var(--navInset,var(--bot)) + 86px)}
+:is(#toast,.toastExit)[data-seat=aboveNav]:not(.up){transform:translate(-50%,23px) scale(.94)}
+:is(#toast,.toastExit){padding:5px 10px 5px 17px;justify-content:center;overflow:hidden;overflow-wrap:anywhere;gap:12px;border-radius:26px;background:#111d30e8;box-shadow:var(--inlay),var(--surfaceShadow);transition:transform .49s var(--spring),opacity .33s,visibility 0s linear .35s}
+:is(#toast.up,.toastExit){visibility:visible;backdrop-filter:blur(12px) saturate(1.35);transition:transform .49s var(--spring),opacity .33s,visibility 0s}
+:is(#toast,.toastExit) button{min-width:48px;min-height:42px;padding-inline:6px;border-radius:22px}:is(#toast,.toastExit) button:active{background:#ffffff20}:is(#toast,.toastExit):not(:has(button)){padding-right:17px}
+:root.noMotion *,:root.noMotion *:before,:root.noMotion *:after{transition:none!important;animation:none!important;scroll-behavior:auto!important}
+@media(prefers-reduced-motion:reduce){
+ *,*:before,*:after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+}
+@container (height < 705px){
+ .sheet[data-screen=assistant].fromManual .exampleIntro{display:none}
+ .sheet[data-screen=assistant].fromManual .examples{margin-top:0}
+ .sheet[data-screen=assistant].fromManual .assistant>.card{padding-bottom:1px;margin-top:0}
+ .sheet[data-screen=assistant].fromManual .replyBar,.sheet[data-screen=assistant].fromManual .parseReply{margin-block:2px;height:28px}
+ .sheet[data-screen=assistant].fromManual .replyBar .parseReply{margin-block:0;height:100%}
+ .sheet[data-screen=assistant].fromManual textarea.sentenceInput{min-height:62px;flex-basis:62px}
+}
+
+/* The old colors leave with the moving panel. The only live selection
+   stays above this inert layer and below the opaque keyboard inset. */
+.paletteVeil{
+ position:absolute;inset:0 0 auto;z-index:5;min-height:100%;pointer-events:none;
+ background:var(--sheet);border-radius:inherit;will-change:opacity
+}
+.paletteVeil *{transition:none!important;animation:none!important;will-change:auto!important}
+.paletteVeil .segment{visibility:hidden}
+.sheet:has(>.paletteVeil) [data-segment=mode]{z-index:6}
+#layer>.sheet[data-screen=settings]:has(>.paletteVeil){transition:none!important}
+#app:has(>#layer>.paletteCover>.paletteVeil) #main{clip-path:inset(0 0 max(0px,100% - var(--visible-before-sheet)) 0)}
+#app:has(>#layer>.paletteCover>.paletteVeil) #navigation{visibility:hidden}
+@media(prefers-reduced-motion:no-preference){
+ :root.paletteReady:not(.noMotion) .sheet[data-screen=settings] [data-segment=mode]{
+  transition-property:--ink,--muted,--rim,--tip,--rim-shadow,--milk,--glass-ink,--accent,--sheet;
+  transition-duration:.51s;transition-timing-function:ease-in-out
+ }
+ :root.paletteReady:not(.noMotion) #app:has(>#layer>.sheet[data-screen=settings]){transition:background-color .51s ease-in-out}
+ :root.paletteReady:not(.noMotion) #app:has(>#layer>.sheet[data-screen=settings]) #scrollEdge{transition:--card .51s ease-in-out,--bg .51s ease-in-out}
+}
+
+/* Only interpolate the exposed surface. A covered dashboard and card stack
+   receive their final color once and remain mounted. */
+@property --ink{syntax:"<color>";inherits:true;initial-value:transparent}
+@property --muted{syntax:"<color>";inherits:true;initial-value:transparent}
+@property --dim{syntax:"<color>";inherits:true;initial-value:transparent}
+@property --accent{syntax:"<color>";inherits:true;initial-value:transparent}
+@property --deep{syntax:"<color>";inherits:true;initial-value:transparent}
+@property --bg{syntax:"<color>";inherits:true;initial-value:transparent}
+@property --card{syntax:"<color>";inherits:true;initial-value:transparent}
+@property --sheet{syntax:"<color>";inherits:true;initial-value:transparent}
+@property --bg2{syntax:"<color>";inherits:true;initial-value:transparent}
+@property --hair{syntax:"<color>";inherits:true;initial-value:transparent}
+@property --hover{syntax:"<color>";inherits:true;initial-value:transparent}
+@property --glass{syntax:"<color>";inherits:true;initial-value:transparent}
+@property --gain{syntax:"<color>";inherits:true;initial-value:transparent}
+@property --warn{syntax:"<color>";inherits:true;initial-value:transparent}
+@property --amber{syntax:"<color>";inherits:true;initial-value:transparent}
+@property --wall{syntax:"<color>";inherits:true;initial-value:transparent}
+@property --spot{syntax:"<color>";inherits:true;initial-value:transparent}
+@property --rule{syntax:"<color>";inherits:true;initial-value:transparent}
+@property --shadow{syntax:"<color>";inherits:true;initial-value:transparent}
+@property --rim{syntax:"<color>";inherits:true;initial-value:transparent}
+@property --tip{syntax:"<color>";inherits:true;initial-value:transparent}
+@property --rim-shadow{syntax:"<color>";inherits:true;initial-value:transparent}
+@property --milk{syntax:"<color>";inherits:true;initial-value:transparent}
+@property --glass-ink{syntax:"<color>";inherits:true;initial-value:transparent}
+@media(prefers-reduced-motion:no-preference){
+ :root.paletteReady:not(.noMotion) :is(#layer>.sheet[data-screen=settings],#app:not(.modal)>#main){transition-property:--ink,--muted,--dim,--accent,--deep,--bg,--card,--sheet,--bg2,--hair,--hover,--glass,--gain,--warn,--amber,--wall,--spot,--rule,--shadow,--rim,--tip,--rim-shadow,--milk,--glass-ink;transition-duration:.46s;transition-timing-function:cubic-bezier(.45,0,.22,1)}
+}

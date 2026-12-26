@@ -1,0 +1,160 @@
+/* Calendar */
+#app:not([data-tab=home]) #main{background:var(--card)}
+.page{padding:var(--top) var(--pad) 0}
+.pagehead{height:76px;margin-bottom:4px}
+.pagehead h1{font-size:29px;letter-spacing:.005em;font-weight:700}
+.pagehead .actions .mini{padding:0 10px}
+.monthControl{display:flex;align-items:center;justify-content:center;gap:1px;margin:0 -3px}
+.monthControl b{min-width:55px;font-size:17px;text-align:center;letter-spacing:-.025em}
+.monthControl button{width:37px;height:40px;position:relative}
+.monthControl button:before{content:"";position:absolute;inset:-4px}
+.cal .monthControl{margin-left:-12px}
+.cal .calendarHead,.cal .monthClip,.cal .days{touch-action:pan-y}
+.cal .days,.dayTrack{position:relative}
+.cal .monthGrid{overflow-x:clip}
+.dayClip,.dayPanel{display:flow-root;overflow:clip}
+.dayClip{margin-inline:-6px}
+.dayPanel{padding-inline:6px}
+.dayGhost{position:absolute;top:0;width:100%;max-height:100cqh;pointer-events:none}
+.calendarHead{padding:10px 0 14px;border-top:1px solid var(--hair)}
+.calendarHead>div:last-child{font-size:12px;color:var(--muted);line-height:1.75;text-align:right}
+.calendarHead b:not(.in){color:var(--ink)}
+.monthGrid,.week,.dateGrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;text-align:center;align-items:center}
+.week{font-size:12px;color:var(--muted);height:34px}
+.days button{display:flex;height:clamp(46px,13.2cqw,65px);border-radius:12px;flex-direction:column;position:relative;gap:1px;padding-bottom:4px;touch-action:pan-y;transition-property:transform}
+.days b{font:600 16px/1.2 var(--num)}
+.days small{line-height:16px;display:block;height:16px;font-family:var(--num);color:var(--muted);max-width:100%;overflow:hidden}
+.days .today:after,.dateGrid .today:after{content:"";position:absolute;bottom:2px;background:var(--accent);height:3px;width:3px;border-radius:100%}
+.days .today:not(.picked){box-shadow:inset 0 0 0 1.4px color-mix(in srgb,var(--accent) 52%,transparent)}
+.days .today i{display:none}
+.days .picked,.dateGrid .chosen,.yearGrid .chosen{background:var(--deep);color:var(--card)}
+.days .picked{box-shadow:0 4px 11px -4px color-mix(in srgb,var(--deep) 56%,transparent)}
+.days .picked small{color:var(--card)}
+.days .picked:after,.dateGrid .chosen:after{background:var(--card)}
+.level1{background:color-mix(in srgb,var(--accent) 9%,var(--card))}
+.level2{background:color-mix(in srgb,var(--accent) 18%,var(--card))}
+.level3{background:color-mix(in srgb,var(--accent) 28%,var(--card))}
+.level4{background:color-mix(in srgb,var(--accent) 40%,var(--card))}
+.level5{background:color-mix(in srgb,var(--accent) 52%,var(--card))}
+:is(.level3,.level4,.level5):not(.picked) small{color:var(--ink)}
+.legend{display:flex;align-items:center;gap:4px;font-size:11.5px;color:var(--muted);padding:15px 0 19px;border-bottom:1px solid var(--hair)}
+.legend i{width:14px;height:10px;border-radius:3px}
+.legend b{flex:1}
+.cal .heading,.wallet .heading{margin-top:17px;margin-bottom:1px}
+.cal .dayMore{width:100%;min-height:48px}
+.dayPanel>:is(.rows,.compact):last-child{margin-bottom:15px}
+.cal [data-cal-fixed]{border-top:1px solid transparent;padding-top:14px;margin-top:2px}
+.cal .dayClip.filled+[data-cal-fixed]{border-top-color:var(--hair)}
+.wallet .compact+.heading{border-top:1px solid var(--hair);padding-top:14px}
+/* Report */
+.reportSummary{border-bottom:1px solid var(--hair);padding-bottom:20px}
+.reportSummary>.digits{font-size:calc(clamp(36px,11cqw,50px)*var(--mult,1))}
+.reportNums{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:23px}
+.reportNums div{display:flex;flex-direction:column;align-items:flex-start;gap:3px;min-width:0;padding:8px 10px 9px;border-radius:14px;background:color-mix(in srgb,var(--bg2) 48%,var(--card));box-shadow:inset 0 0 0 .5px var(--hair)}
+.reportNums div:last-child{align-items:flex-end}
+.reportNums div:nth-child(2){align-items:center}
+.reportNums b{font:600 clamp(14px,4.05cqw,19px)/1.4 var(--num);white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis;letter-spacing:-.025em}
+.report .heading{margin-top:18px}
+.report .heading h3{font-size:18px}
+.report .segment{width:128px}
+.report .segment button{height:30px;font-size:13px;position:relative}
+.report .segment button:before{content:"";position:absolute;inset:-7px 0}
+.reportChart{padding-top:9px}
+.trendSummary{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.trendSummary span{display:flex;align-items:center;gap:6px}
+.trendSummary i{width:13px;border-top:2px solid var(--accent)}
+.trendSummary span+span i{border-top:2px dashed var(--dim)}
+.trendSummary b{color:var(--ink);font:600 13px var(--num)}
+.trendPlot{position:relative;touch-action:pan-y;cursor:crosshair;height:clamp(162px,23cqh,246px);margin:4px 5px 0}
+.trendStage{position:relative;width:100%;height:calc(100% - 20px)}
+.trendPlot svg{width:100%;height:100%;color:var(--accent);overflow:visible}
+.trendPlot .oldLine,.trendPlot .curLine,.trendPlot .grid{fill:none;stroke-linejoin:round;stroke-linecap:round}
+.trendPlot .oldLine{stroke:var(--dim);stroke-dasharray:3 5;stroke-width:1.4;opacity:.72}
+.trendPlot .curLine{stroke:currentColor;stroke-width:2.5;stroke-dasharray:1;stroke-dashoffset:0;animation:lineDraw .96s var(--ease)}
+@keyframes lineDraw{from{stroke-dashoffset:1}}
+.trendPlot .grid{stroke:var(--hair);stroke-width:.9}
+#anchor{position:absolute;width:10px;height:10px;margin:-5px 0 0 -5px;border-radius:50%;background:var(--accent);border:2px solid var(--card);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 24%,transparent);pointer-events:none;z-index:1;box-sizing:border-box}
+#guide{stroke:currentColor;stroke-opacity:.62;stroke-width:.8;stroke-dasharray:2 4}
+.axis{position:relative;height:20px;color:var(--muted);font:500 11.5px/20px var(--num)}
+.axis span{position:absolute;transform:translateX(-50%)}
+.axis span:first-child{transform:none}
+.axis span:last-child{transform:translateX(-100%)}
+.readout{display:flex;align-items:center;gap:8px;text-align:left;font-size:13px;width:100%;min-height:51px;color:var(--muted);border-bottom:1px solid var(--hair)}
+.readout b{margin-left:auto;color:var(--ink);font:650 16px var(--num)}
+.ranking .row{min-height:65px}
+.ranking .grow strong{display:flex;align-items:center;gap:10px;margin-bottom:7px}
+.ranking strong small{font-weight:400;font-size:11px}
+.ranking .grow i{display:block;height:5px;border-radius:99px;background:var(--hair)}
+.rankValue{display:grid;gap:1px;text-align:right;min-width:23%;font-variant-numeric:tabular-nums}
+.rankValue b{max-width:none}
+.rankValue small{font-size:11px}
+/* Wallet. Keep one card node per account, including when folded. */
+.wallet .pagehead{margin-bottom:0}
+.walletHint{font-size:12.5px;line-height:1.5;color:var(--muted);padding-top:7px;min-height:27px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.quickTools{display:flex;align-items:center;gap:10px;flex:none}
+.collapseBtn{color:var(--accent);font-size:13px;display:flex;gap:5px;padding-left:8px;min-height:38px;flex:none;position:relative}
+.collapseBtn:before{content:"";position:absolute;inset:-4px}
+.stack{margin:16px auto 0;position:relative;isolation:isolate;width:100%;max-width:min(520px,43.5cqh)}
+.plastic{display:block;position:absolute;inset:0 auto auto 0;width:100%;aspect-ratio:1.5873;transition:none;transform-origin:50% 0;border-radius:clamp(14px,4.2cqw,22px);color:white;box-shadow:0 0 0 1px #141a1612,0 -4px 15px #00000018,0 11px 24px -9px #1625223b;text-align:left}
+/* The button owns the flight. A crowded stack should not also animate
+   every label and amount, including those far below the fold. */
+.stack.many .plastic.parked{box-shadow:none;outline:none;background:none}
+.stack.many .plastic :is(.cardTop,.cardBody,.faceTag,.inkHeader,.inkHeader small,.inkFooter){transition:none}
+.stack{overflow-anchor:none}
+.plastic.open{box-shadow:0 1px 2px #0003,0 13px 20px -12px #0d13114a}
+/* Keep a transparent texel on each side of the perspective plane so the
+   compositor samples a soft boundary, including on folded photo cards. */
+.plastic .surface{position:absolute;inset:0;border-radius:inherit;overflow:hidden;
+  --aa:clamp(.55px,.26cqw,1px);
+  -webkit-mask-image:linear-gradient(90deg,transparent,#000 var(--aa),#000 calc(100% - var(--aa)),transparent);
+  mask-image:linear-gradient(90deg,transparent,#000 var(--aa),#000 calc(100% - var(--aa)),transparent)}
+.plastic{outline:1px solid transparent}
+.plastic:focus-visible{outline:2px solid var(--accent)}
+.plastic .surface.art{background-size:100% 100%;background-color:var(--bg2)}
+.plastic .surface:after,.coverFace:after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 1px 0 #ffffff38,inset 0 -1px 1px #0001,inset 0 0 0 1px #172a230b;pointer-events:none}
+.finishSkin{background:radial-gradient(ellipse at 94% 98%,#fffbeb1c,transparent 34%),linear-gradient(120deg,var(--c1),var(--c2))}
+.finishSkin:before{content:"";width:115%;padding-top:67%;position:absolute;top:29%;left:32%;border-radius:50%;background:repeating-radial-gradient(ellipse at center,transparent 0 3px,#fff2 4px 4.45px,transparent 5px 6px);opacity:.36;transform:rotate(-27deg);mask-image:linear-gradient(65deg,transparent 10%,#000 62%)}
+.cardTop{height:clamp(49px,14.7cqw,66px);padding:0 5.4%;display:flex;align-items:center;gap:10px;position:relative;transition:transform .38s var(--ease),height .38s var(--ease)}
+.cardTop>b{font-weight:620;font-size:17px}
+.cardTop>small{margin-left:auto;color:#ffffffe5;letter-spacing:.015em;max-width:46%;font-size:12px}
+.cardTop .brand{background:#fff}
+.cardBody{position:relative;padding:5% 6%;font-size:13px;line-height:1.7;color:white;transition:opacity .28s var(--ease)}
+.cardBody .digits{font-size:calc(clamp(24px,8.5cqw,44px)*var(--mult,1))}
+.cardBody .edge{display:flex;gap:7px;align-items:center;margin-top:7%;font:600 10px var(--num);letter-spacing:.18em;opacity:.76}
+.faceTag{position:absolute;top:14px;right:14px;background:#161c18bf;padding:4px 9px;border-radius:8px;font-size:12px;max-width:47%;transition:opacity .23s,transform .38s var(--ease),top .38s var(--ease)}
+.plastic.shown .faceTag{opacity:0}
+.plastic.fold .surface:after{background:linear-gradient(transparent 10%,#0c151235 77%)}
+.plastic.fold .cardTop{height:61px}
+.plastic.fold .cardTop,.plastic.fold .faceTag{transform:scaleY(1.34);transform-origin:center center}
+.plastic.fold .faceTag{top:21px}
+.plastic.fold .cardBody{opacity:0}
+.acctActions{display:grid;grid-template-columns:repeat(4,1fr);margin:14px -6px 9px;border-bottom:1px solid var(--hair);padding-bottom:13px}
+.acctActions button{flex-direction:column;gap:7px;font-size:13px;min-height:67px;border-radius:16px}
+.acctActions button:active:not(:disabled){background:var(--hover)}
+.acctActions svg{color:var(--deep)}
+@container (max-height:850px){
+  .wallet .pagehead{height:60px}
+  .wallet .stack{margin-top:10px}
+  .wallet .acctActions{margin-top:8px;padding-bottom:9px}
+  .wallet .acctActions button{min-height:55px;gap:5px}
+}
+@container (max-height:750px){
+  .wallet .pagehead{height:53px}
+  .wallet .stack{max-width:42cqh}
+  .wallet .kicker{min-height:27px}
+  .wallet .balanceLine .digits{font-size:calc(29px*var(--mult,1))}
+  .wallet .walletHint{padding-top:2px;min-height:21px}
+  .wallet .acctActions button{min-height:49px}
+}
+@container (max-height:680px){
+  .wallet .pagehead{height:49px}.wallet .pagehead h1{font-size:23px}
+  .wallet .stack{max-width:39cqh}
+  .wallet .acctActions{margin-top:3px}
+}
+
+@container (max-width:355px){
+ .pagehead{height:63px}.pagehead h1{font-size:26px}
+ .monthGrid{gap:2px}.days b{font-size:14px}.days button{height:44px;border-radius:10px;padding-bottom:3px}.days small{height:14px;line-height:14px}
+ .trendSummary span{gap:3px;font-size:11px}.trendSummary b{font-size:12px}
+ .monthControl b{font-size:15px}.cardTop>b{font-size:15px}.cardTop>small{font-size:11px}.cardBody .edge{margin-top:4%}
+}

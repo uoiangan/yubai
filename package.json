@@ -1,0 +1,23 @@
+{
+  "name": "yubai-ledger",
+  "version": "1.0.4",
+  "private": true,
+  "description": "鱼白记账 · 本地优先的个人账本，提供 Android 与单文件网页版",
+  "license": "MIT",
+  "author": "uoiangan",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/uoiangan/yubai.git"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "node tools/launcher.cjs && node build.cjs",
+    "test": "node --test test/core.cjs test/provider.cjs test/transfer.cjs test/forex.cjs test/quotes.cjs test/auto-bills.cjs test/receipts.cjs test/release-core.cjs test/search.cjs test/launcher.cjs test/artwork.cjs test/build-atomic.cjs",
+    "test:ui": "node test/browser.cjs"
+  },
+  "devDependencies": {
+    "playwright": "1.56.1"
+  }
+}

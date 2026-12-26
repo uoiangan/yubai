@@ -1,0 +1,99 @@
+/* The private journal has its own scroll surface. No balances show on its entry point. */
+.sheet.safePane{height:min(710px,calc(82% + var(--bot)));display:flex;flex-direction:column;overflow:hidden}
+.safePane>.sheetHead{flex:none}
+.safeView{flex:1;overflow:auto;overscroll-behavior:contain;min-height:0;scroll-padding-block:18px}
+.safeView .primary,.safeView .secondary{border-radius:26px}
+.safeView .primary[aria-busy=true]{opacity:.6;pointer-events:none}
+.safeView .primary:disabled{opacity:.55}
+.safeView .help{line-height:1.65}
+.safeView .heading{padding:14px 0 4px}
+.safeWelcome{text-align:center;display:grid;justify-items:center;gap:9px;padding:15px 0 13px}
+.safeWelcome h2{font-size:22px;line-height:1.4}
+.safeWelcome p,.safeOverview p,.safeStatus,.safeBlank{font-size:13px;line-height:1.7;color:var(--muted);margin:0}
+.safeWelcome p{max-width:290px}
+.safeSeal{width:90px;height:90px;border-radius:50%;display:grid;place-items:center;position:relative;isolation:isolate;
+ background:radial-gradient(ellipse at 54% 107%,#8fbcf098,transparent 58%),linear-gradient(155deg,var(--rim),transparent 37% 57%,var(--tip)),var(--milk);
+ box-shadow:var(--inlay),0 0 0 .7px var(--hair),inset 0 4px 8px -5px var(--rim-shadow),0 5px 15px -6px var(--rim-shadow)}
+.safeSeal:before{content:"";position:absolute;inset:6px;border-radius:inherit;border:1px solid var(--hair);pointer-events:none}
+.safeView .field{gap:4px}
+.safeView .field input{min-width:0;font-size:16px;font-variant-numeric:tabular-nums}
+.safeError{color:var(--warn);font-size:13px;min-height:23px;line-height:1.6;padding-top:7px}
+.safeOverview{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:0 8px;padding:9px 0 7px}
+.safeOverview .safeSeal{width:64px;height:64px;grid-column:2;grid-row:1}
+.safeOverview .safeSeal:before{inset:4px}
+.safeOverview p{grid-column:1/-1}
+.safeValue{padding:18px 0 12px;overflow-wrap:anywhere}
+.safeValue b,.safeValue .digits{font:660 calc(min(11cqw,44px) * var(--digits,var(--mult,1)))/1.18 var(--num);letter-spacing:-.037em;display:block;margin-top:5px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.safeValue .digits small{display:inline}
+.safeEyebrow,.safeLabel{font-size:14px;color:var(--muted);margin-top:12px;font-weight:550}
+.safeLabel{margin:18px 0 6px}
+.safeInput{display:flex;align-items:baseline;color:var(--ink);font:650 26px var(--num);gap:10px;padding:4px 0;min-height:59px}
+.safeInput input{font:650 clamp(30px,9.1cqw,40px)/1.3 var(--num);width:100%;min-width:0;letter-spacing:-.026em}
+.safeLimit{font-size:13px;line-height:1.5;color:var(--muted);font-variant-numeric:tabular-nums}
+.safePaths .primary,.safePaths .secondary{margin:13px 0 9px}
+.safeStatus{min-height:28px;font-size:12.5px;padding-bottom:8px;border-bottom:1px solid var(--hair)}
+.safeLine,.safeChoice,.safeRoute{display:flex;align-items:center;min-height:62px;gap:10px;width:100%;text-align:left;border-bottom:1px solid var(--hair)}
+.safeLine>span:not(.brand),.safeChoice>span:not(.brand),.safeRoute strong{min-width:0;flex:auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.safeLine b,.safeLine small{display:block;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
+.safeLine b,.safeRoute strong{font-size:15px;font-weight:590}
+.safeLine strong{font:610 15px var(--num);font-variant-numeric:tabular-nums}
+.safeLine small,.safeChoice small{font-size:12.5px;font-variant-numeric:tabular-nums;color:var(--muted);margin-top:4px}
+.safeChoice{min-height:48px;font-size:14px;gap:8px;border-radius:12px;padding-inline:6px;border-bottom:0;font-weight:550}
+.safeChoice i{width:19px}
+.safeChoice small{margin:0;text-align:right;min-width:0;max-width:45%;overflow-wrap:anywhere}
+.safeChoice.selected{background:var(--hover);color:var(--accent)}
+.safeRoute{min-height:62px}
+.safeView .pair{min-height:48px}
+.safeFoot{display:flex;justify-content:space-between;gap:15px;padding-top:16px}
+.safeFoot button{gap:4px;min-height:44px;font-size:13px}
+.safeBlank{padding:12px 0 24px}
+@container (height < 770px){
+ .safeWelcome{gap:5px;padding:9px 0 6px}
+ .safeWelcome h2{font-size:20px}
+ .safeWelcome .safeSeal{width:66px;height:66px}
+ .safeView .field{min-height:48px}
+ .safeView .help{font-size:12px;margin-top:10px}
+ .safeValue{padding-block:6px}.safeChoice{min-height:45px}
+ .safeLine{min-height:53px}
+}
+@container (max-width:355px){.safeChoice,.safeLine{gap:6px}.safeChoice small{font-size:11.5px}}
+.edge.typing .safeWelcome .safeSeal{display:none}
+.wallet h1{touch-action:pan-y;-webkit-touch-callout:none}
+
+/* Savings horizon. Keep motion on the inner layers so a goal update never
+   changes the position of the deposit, withdrawal or lock controls. */
+.goalLink,.goalRemove{display:inline-flex;align-items:center;justify-content:center;min-height:44px;font-size:13px;font-weight:570;gap:6px;color:var(--accent)}
+.safeOverview .goalLink{grid-column:1/-1;justify-self:start}
+.goalEdit{padding-top:14px}
+.goalEdit .safeLimit{display:flex;justify-content:space-between;gap:4px 10px;flex-wrap:wrap;border-top:1px solid var(--hair);padding-top:13px}
+.goalHint{color:var(--accent)}
+.goalEdit .goalRemove{width:100%;margin:6px auto;color:var(--warn)}
+.goalEdit input::placeholder{font-weight:470;font-size:.77em}
+.goalSummary{--sea:#497db8;--deep:#285d9c;--foam:#93c5ff;--sun:#ffb674;padding-top:3px;font-variant-numeric:tabular-nums}
+:root[data-theme=dark] .goalSummary{--sea:#69a7e6;--deep:#a5ccff;--foam:#92c8ff;--sun:#ffc378}
+.goalHead,.goalCaption{display:flex;align-items:center;justify-content:space-between;gap:4px 10px;flex-wrap:wrap}
+.goalHead .safeEyebrow{margin:0}
+.goalSummary .safeValue{padding:0}
+.goalSummary .safeValue b,.goalSummary .safeValue .digits{margin:0;min-height:calc(min(11cqw,46px)*1.18);font-size:calc(min(11cqw,46px) * min(1,var(--digits,var(--mult,1))*1.15))}
+.lockedSeal{flex:1;display:grid;place-items:center;padding-bottom:10%}
+.goalGauge{position:relative;isolation:isolate;contain:layout style}
+.goalSky{height:81px;position:relative;overflow:hidden;border-radius:0 0 5px 5px;pointer-events:none}
+.goalSea{display:block;position:absolute;bottom:5px;left:-4%;width:108%;height:43px;color:var(--sea);fill:currentColor}
+.goalSea path:nth-child(1){opacity:.10}
+.goalSea path:nth-child(2){opacity:.14}
+.goalSea path:nth-child(3){opacity:.19}
+.goalSun{position:absolute;right:18px;bottom:18px;width:26px;aspect-ratio:1;border-radius:50%;background:linear-gradient(160deg,#ffde9d,var(--sun) 65%,#f4ac7700);box-shadow:0 0 0 5px #f9c9992b,0 0 0 11px #fcbd8a16,0 2px 22px #ffc87e4e}
+.goalOrbit{position:absolute;inset:0 22px;transform:translate3d(calc(100% * var(--level)),0,0)}
+.goalSwimmer{position:absolute;left:-17px;bottom:13px;width:34px;height:34px;display:grid;place-items:center}
+.goalSwimmer .fishMark{color:var(--deep);display:block}
+.goalSwimmer i{position:absolute;width:4px;height:4px;top:16px;left:-2px;border-radius:50%;background:var(--sea);opacity:.83}
+.goalSwimmer i:last-child{left:2px;top:8px;width:3px;height:3px;opacity:.56}
+.goalTrack{position:absolute;inset:auto 0 0;overflow:hidden;border-radius:12px;height:6px;background:color-mix(in srgb,var(--sea) 16%,var(--hair))}
+.goalTrack i{display:block;height:100%;transform-origin:left;transform:scaleX(var(--level));border-radius:inherit;background:linear-gradient(100deg,var(--foam),var(--sea) 54%,var(--deep))}
+.goalCaption{margin-top:10px;font-size:13px;font-weight:540;color:var(--muted)}
+.goalRate{font:680 20px/1.25 var(--num);color:var(--deep);letter-spacing:-.025em}
+.goalLeft{font-weight:540;font-size:14px;margin:4px 0;color:var(--ink);overflow-wrap:anywhere}
+.goalGauge.complete ~ .goalLeft{color:var(--deep)}
+.goalGauge.complete .goalSun{box-shadow:0 0 0 9px #f9c77047,0 0 0 15px #fcbd8a26,0 0 25px #ffbd6f7a}
+.goalGauge.complete .goalTrack i{background:linear-gradient(100deg,var(--foam),var(--sea) 54%,var(--deep) 86%,var(--sun))}
+@container (height < 770px){.goalSky{height:71px}.goalCaption{margin-top:7px}.goalLeft{margin:3px 0}}

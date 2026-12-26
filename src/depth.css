@@ -1,0 +1,154 @@
+/* The parent keeps its original measured height. Only its transform changes. */
+.sheet,.picker{transform-origin:50% 0;overflow-anchor:none}
+#parents:not(:empty){background:none}
+#parents:not(:empty)::before{
+ content:"";position:absolute;inset:auto 0 0;pointer-events:none;
+ height:var(--ime-extension,0px);background:var(--sheet);
+}
+/* One continuous veil, below both sheets. The parent's shade travels with it. */
+#layer{z-index:auto}
+#layer>.scrim{z-index:7}
+#layer>.sheet{z-index:9}
+.leaving>.imeTail{position:absolute;inset:auto 0 0;background:var(--sheet);pointer-events:none}
+#parents>.sheet{position:absolute;inset:auto 0 0;max-height:calc(100% - var(--top) - 6px)}
+#layer:has(>.sheet.fitting)::before{
+ content:"";position:absolute;inset:auto 0 0;height:var(--fill-height);
+ background:var(--sheet);z-index:9;pointer-events:none
+}
+.sheet[data-screen=assistant]{height:max(calc(67.5% + 71px),calc(551px + var(--bot)));display:flex;flex-direction:column}
+.sheet[data-screen=assistant]>.sheetHead{flex:none}
+.sheet[data-screen=assistant]>.inside{flex:1;display:flex;flex-direction:column}
+.sheet[data-screen=assistant]>.inside>*{flex:none}
+.sheet[data-screen=assistant].fromManual{height:max(calc(67.5% - 70px),calc(410px + var(--bot)))}
+.fromManual .assistant .identity{padding-block:0 6px;gap:8px}
+.fromManual .assistant .identity>b{width:38px;height:38px;border-radius:13px}
+.fromManual .assistant .identity>b svg{width:24px;height:24px}
+.fromManual .assistant .identity h2{font-size:17px}
+.fromManual .assistant .identity small{font-size:11px}
+.fromManual .assistant .examples{margin-top:6px}
+.sheet[data-screen=assistant].fromManual .replyBar,.sheet[data-screen=assistant].fromManual .parseReply{height:34px}
+.sheet[data-screen=assistant].fromManual .replyBar .parseReply{height:100%}
+.sheet[data-screen=assistant].fromManual textarea.sentenceInput{min-height:71px;flex-basis:71px}
+.sheet[data-screen=assistant].fromManual .assistant>.card{font-size:13px;padding-bottom:4px}
+.sheet[data-screen=assistant].fromManual .assistant{padding-bottom:calc(13px + var(--bot))}
+.sheet[data-screen=assistant].fromManual .assistant :is(.primary,.secondary){min-height:45px;padding:9px 12px;margin-top:8px}
+.fromManual .assistant>.card{margin-top:6px}
+.fromManual .assistant>.primary{margin-top:10px}
+.sheet[data-screen=assistant] .sentenceHead{padding-bottom:12px}
+.sheet[data-screen=assistant] .assistant>.card{padding-bottom:8px}
+.sheet[data-screen=assistant] .examples{display:flex;flex-wrap:nowrap;overflow:auto;overscroll-behavior-x:contain;margin-inline:calc(-1 * var(--pad));padding-inline:var(--pad);scroll-padding-inline:var(--pad);scroll-snap-type:x proximity}
+.sheet[data-screen=assistant] .examples button{flex:none;min-height:38px;scroll-snap-align:start}
+.sheet[data-screen=assistant] .assistant .sentenceInput{flex:1 0 86px;min-height:86px;max-height:210px}
+.sheet[data-screen=assistant] .help{margin:7px 0 0;font-size:12px}
+.sheet[data-screen=assistant] .parseReply{display:flex;align-items:center}
+.sheet .assistant .parseReply:empty:before{color:var(--muted)}
+/* Within the shorter editor, the label and total share a line. */
+.entryPage{height:100%;min-height:0}
+.entryPage .entryHead,.entryPage .entryHead:has(.fxInline){
+ min-height:118px;flex:1 0 118px;flex-direction:row;justify-content:space-between;align-items:center;gap:8px;
+ padding:57px var(--pad2) 12px;touch-action:none
+}
+.entryHead:before{content:"";position:absolute;top:6px;width:36px;height:4px;left:calc(50% - 18px);background:color-mix(in srgb,var(--ink) 13%,transparent);border-radius:10px}
+.entryTop{top:15px}
+.entryTop .segment{border-radius:100px}
+.entryTop .segment button{height:33px}
+.entryPage .entryHead .entryKind{font-size:15px;margin:0;gap:7px;flex:none;max-width:51%;line-height:1.2}
+.entryPage .entryKind .category{width:32px;height:32px}
+.entryKind strong{white-space:nowrap}
+.entryCurrency{font-size:12px;height:31px;padding-inline:9px;position:relative}
+.entryCurrency:before{content:"";position:absolute;inset:-7px -4px}
+.entryHead .entryAmount{flex:1;min-width:0;max-width:100%;justify-items:end;text-align:right}
+.entryAmount>div{max-width:100%;line-height:1.14;font-size:min(43px,var(--figure,43px))!important}
+.entryHead .entryAmount small{letter-spacing:0}
+.entryAmount>span{top:calc(100% - 1px);font-size:12px}
+.entryAmount .fxInline{width:auto;max-width:100%;font-size:12px;min-height:21px;white-space:normal;text-align:right;line-height:1.2;position:relative}
+.entryAmount .fxInline:before{content:"";position:absolute;inset:-11px 0}
+.entryBottom{flex:none;padding:clamp(6px,1.45cqh,12px) var(--pad2) calc(var(--bot) + 11px);gap:clamp(6px,1.6cqh,12px)}
+.categories,.transfers{height:clamp(98px,18.5cqh,141px)}
+.categories{gap:clamp(5px,1.5cqh,15px) 2px}
+.categories button{gap:3px;min-height:43px}
+.categories .category{height:clamp(27px,5cqh,36px);width:clamp(27px,5cqh,36px)}
+.categories .category svg{width:22px;height:22px}
+.pickInfo.externalIn,.fromOutside{color:var(--accent);font-weight:620;gap:3px}
+.pickInfo.customDateTag{background:var(--hover);color:var(--deep);border-radius:12px;padding:0 9px;height:34px;min-height:34px;font-weight:610}
+.pickInfo.customDateTag:before{inset:-5px -2px}
+.fromOutside{min-height:48px;margin-inline:var(--pad);font-size:15px;gap:8px}
+.infoRow{min-height:45px;padding:2px 0}
+.infoRow input,.pickInfo{height:40px;min-height:40px}
+.pickInfo:before{content:"";position:absolute;inset:-4px -2px}
+.keypad{grid-auto-rows:clamp(42px,8.9cqh,69px);gap:clamp(5px,1.15cqh,9px)}
+.keypad button{border-radius:clamp(13px,3.6cqw,18px)}
+.transferEnd{grid-template-rows:16px 35px 20px 16px;row-gap:3px;padding:0}
+.transferEnd .brand{width:35px;height:35px}
+.transferEnd strong{line-height:20px}
+@container editor (height < 566px){
+ .entryPage .entryHead,.entryPage .entryHead:has(.fxInline){min-height:111px;flex-basis:111px;padding:53px var(--pad2) 9px}
+ .entryTop{top:14px}
+ .entryTop .segment button{height:30px}
+ .entryPage .entryHead .entryKind{font-size:14px;gap:6px}
+ .entryPage .entryKind .category{width:28px;height:28px}
+ .entryBottom{gap:5px;padding-top:5px;padding-bottom:calc(var(--bot) + 7px)}
+ .keypad{grid-auto-rows:clamp(41px,8.5cqh,47px);gap:5px}
+ .keypad .finish,.keypad .op{font-size:15px}
+ .categories button{gap:1px}
+ .categories .category svg{width:21px;height:21px}
+ .categories,.transfers{height:95px}
+ .entryAmount>div{max-width:100%;font-size:min(36px,var(--figure,36px))!important}
+}
+@container editor (width < 357px){
+ .entryPage .entryHead .entryKind{font-size:13px;gap:4px}
+ .entryPage .entryHead:has(.entryCurrency) .entryKind .category{display:none}
+ .entryCurrency{font-size:11px;padding-inline:4px}
+}
+.edge.typing #layer .sheet.entry{height:min(414px,calc(100% - var(--top) - 8px))}
+.edge.typing #layer .entryPage .entryHead{flex:1 0 110px}
+@container (height < 761px){
+ .sheet[data-screen=assistant]>.sheetHead{min-height:55px}
+ .sheet[data-screen=assistant] .sentenceHead{padding:5px 0 8px}
+ .sentenceHead>b{width:43px;height:43px;border-radius:14px}
+ .sheet[data-screen=assistant] .assistant{padding-bottom:calc(12px + var(--bot))}
+ .sheet[data-screen=assistant] .assistant .card{font-size:13px;padding-bottom:3px}
+ .sheet[data-screen=assistant] .examples{margin-top:7px}
+ .sheet[data-screen=assistant] .assistant :is(.primary,.secondary){min-height:44px;padding-block:9px;margin-top:8px}
+}
+
+.recentHeading>div{display:flex;gap:7px;align-items:center}
+.recentHeading .hiddenLink{color:var(--accent)}
+.recentFeed{position:relative;overflow-x:clip;margin-inline:calc(-1 * var(--pad));padding-inline:var(--pad)}
+.recentFeed:after{content:"";position:absolute;inset:0;z-index:2;pointer-events:none;background:linear-gradient(to right,var(--card),transparent 7px,transparent calc(100% - 7px),var(--card))}
+.swipeLine{position:relative;isolation:isolate;touch-action:pan-y}
+.swipeLine+.swipeLine:before{content:"";position:absolute;inset:0 0 auto 52px;border-top:1px solid var(--hair);z-index:2;pointer-events:none}
+.rowTrack{position:relative;transform:translateX(0)}
+.swipeLine .ticketrow,.swipeLine .ticketrow:active{transform:none;transition:none;touch-action:pan-y}
+.swipeLine .rowClip{flex:1;min-width:0;contain:layout paint;overflow:hidden}
+.swipeLine .rowClip .grow{display:block;transform:translateX(0)}
+.rowClip:after{content:"";position:absolute;z-index:1;inset:0 0 0 auto;width:11px;background:linear-gradient(90deg,transparent,var(--card));opacity:0;transition:opacity .22s ease-out;pointer-events:none}
+.rowClip.sliding:after{opacity:1;transition:none}
+.swipeLine .value.longFx{font-size:clamp(11.5px,3.58cqw,16px);letter-spacing:-.04em;word-spacing:-.11em;margin-inline-start:-4px}
+.rowTools{position:absolute;inset:0 auto 0 calc(100% + var(--pad));width:max-content;display:flex;align-items:center;gap:clamp(3px,4cqw - 10px,6px);touch-action:pan-y}
+.rowTools[inert]{pointer-events:none}
+.rowTools button{width:clamp(44px,13cqw,58px);height:54px;flex-direction:column;gap:3px;border-radius:19px;font-size:11.5px;font-weight:615;color:var(--deep);background:var(--hover)}
+.rowTools .hideRecent{background:var(--bg2);color:var(--muted)}
+.rowTools .requestDelete,.verifyDelete .primary{background:#c84d42;color:white}
+.confirmPair,.detailActions{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.verifyDelete .help{padding-block:13px;margin:0;border-top:1px solid var(--hair)}
+.hiddenItem{display:flex;gap:12px;border-top:1px solid var(--hair)}
+.hiddenItem>:last-child{flex:none;padding-inline:6px}
+.hiddenItem .ticketrow{min-width:0}
+@container(max-width:355px){
+ .recentHeading .more{font-size:12px;padding-left:4px}
+ .recentHeading>div{gap:6px}
+}
+
+/* Keep the veil full-window when Android removes the IME before the next
+   WebView draw. A matching footer recedes with the returning sheet. */
+.edge :is(#layer,#pickerLayer,.leaving)>.scrim{bottom:calc(-1 * var(--keyboard,0px));overflow:clip}
+.edge :is(#layer,#pickerLayer,.leaving)>.scrim:after{
+ content:"";position:absolute;inset:auto 0 0;height:100%;pointer-events:none;transform:translateY(calc(100% - var(--keyboard,0px)));
+ background:var(--sheet);transition:transform .385s cubic-bezier(.27,.57,.22,1)
+}
+.edge.typing :is(#layer,#pickerLayer,.leaving)>.scrim:after{transition:none}
+
+/* The ancestor is pinned to full-window geometry, including while the IME animates. */
+#app.edge #parents{bottom:0;--bot:var(--navInset)}
+#app.edge.leavingIme{--keyboard:0px!important;--bot:var(--navInset)!important}
