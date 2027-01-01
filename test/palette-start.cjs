@@ -24,15 +24,19 @@ run(async browser=>{
    for(const a of document.getAnimations())if(a.effect.getTiming().iterations===1){a.pause();a.currentTime=55}
    const old=$('#layer>.sheet'),start=green(old);
    const actual=window.requestAnimationFrame;
-   let work=[];
+   // Replay the event clock as well as rAF. CPU time spent building a
+   // drawer on this host must not shorten a recorded inter-frame interval.
+   const began=performance.now();
+   let work=[],wall=began;
+   Object.defineProperty(performance,'now',{configurable:true,value:()=>wall});
    window.requestAnimationFrame=fn=>{work.push(fn);return 8000+work.length};
    try{
-    const began=performance.now();
     act(action);
     const child=$('#layer>.sheet');
     const frames=[{time:0,paper:green(old),child:green(child)}];
     if(!appearancePass)throw Error('The transfer was not active');
     for(const time of times){
+     wall=Math.max(wall,began+time);
      const queue=work;work=[];
      for(const fn of queue)fn(began+time);
      frames.push({time,paper:green(old),child:green(child)});
@@ -40,7 +44,7 @@ run(async browser=>{
     const active=!!appearancePass;
     done();
     rows.push({start,mode,action,frames,times,end:green(child),active});
-   }finally{window.requestAnimationFrame=actual}
+   }finally{window.requestAnimationFrame=actual;delete performance.now}
   }
   return rows;
  });

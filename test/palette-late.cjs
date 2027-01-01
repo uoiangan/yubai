@@ -36,7 +36,14 @@ run(async browser=>{
     const samples=[read()];
     const effects=document.getAnimations().filter(a=>a.playState!=='finished'&&
      a.effect.getKeyframes().some(f=>'--sheet' in f||('backgroundColor' in f&&a.effect.target.id==='app')));
-    if(effects.length!==3)throw Error('Missing parent, child or background');
+    // The exposed toolbar has its own sheet colour. Check each participant,
+    // since counting effects alone can accept two copies of the same layer.
+    for(const id of ['parents','layer','app','actionBar']){
+     const key=id==='app'?'backgroundColor':'--sheet';
+     const matches=effects.filter(a=>a.effect.target.id===id&&!a.effect.pseudoElement&&
+      a.effect.getKeyframes().some(f=>key in f));
+     if(matches.length!==1)throw Error('Expected one palette effect for '+id+', found '+matches.length);
+    }
     for(const [wall,frame,auto] of seq){
      now=start+wall;
      for(const a of effects)if(a.playState==='running')a.currentTime=Math.min(auto,a.effect.getComputedTiming().endTime);

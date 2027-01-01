@@ -22,7 +22,12 @@ run(async browser=>{
     }
    };
    const readings=[];
-   db.theme='auto';window.yubaiSystemTheme(theme==='dark');done();
+   const system=dark=>{
+    if(NATIVE)return window.yubaiSystemTheme(dark);
+    Object.defineProperty(colorPreference,'matches',{value:dark,configurable:true});
+    colorPreference.dispatchEvent(new Event('change'));
+   };
+   db.theme='auto';system(theme==='dark');done();
    for(const nested of [false,true]){
     if(nested){act('assistant');done();act('manualHere')}else act('add');
     done();
@@ -42,11 +47,33 @@ run(async browser=>{
     // light rectangle on a dark editor, or the inverse, even in a parent.
     if(!nested)act('assistant');
     const surface=()=>$(nested?'#layer .entryHead':'#parents .entryHead');
-    window.yubaiSystemTheme(theme!=='dark');
-    ctx.fillStyle=getComputedStyle(surface()).backgroundColor;ctx.fillRect(0,0,1,1);
-    const [r,g,b]=ctx.getImageData(0,0,1,1).data;
-    readings.at(-1).wrongTheme=theme==='light'?Math.max(r,g,b)>130:Math.min(r,g,b)<170;
-    window.yubaiSystemTheme(theme==='dark');
+    const header=surface(),sheet=header.closest('.sheet');
+    const rgb=el=>{
+     ctx.fillStyle=getComputedStyle(el).backgroundColor;ctx.fillRect(0,0,1,1);
+     return [...ctx.getImageData(0,0,1,1).data].slice(0,3);
+    };
+    const before=rgb(header);
+    system(theme!=='dark');
+    const paint=()=>({header:rgb(header),sheet:rgb(sheet)});
+    const samples=[paint()];
+    const active=document.getAnimations().filter(a=>a.playState!=='finished'&&a.effect.getTiming().iterations===1);
+    for(const a of active)a.pause();
+    for(let ms=0;ms<=520;ms+=10){
+     for(const a of active)a.currentTime=Math.min(ms,a.effect.getComputedTiming().endTime);
+     samples.push(paint());
+    }
+    done();samples.push(paint());
+    const distance=(a,b)=>Math.max(...a.map((n,i)=>Math.abs(n-b[i])));
+    const opposite=theme==='light'?v=>Math.max(...v)>130:v=>Math.min(...v)<170;
+    const start=distance(before,samples[0].header);
+    // The category contributes 13% of the header colour. Even an
+    // extreme tint can differ from its own sheet by at most ceil(.13*255).
+    const split=Math.max(...samples.map(s=>distance(s.header,s.sheet)));
+    const step=Math.max(...samples.slice(1).map((s,i)=>distance(s.header,samples[i].header)));
+    const wrongTheme=opposite(samples.at(-1).header)||opposite(samples.at(-2).header)||
+     (reduced?samples.some(s=>opposite(s.header)):start>2||step>40)||split>34;
+    Object.assign(readings.at(-1),{wrongTheme,start,step,split});
+    system(theme==='dark');
     done();dismiss();done();$$('.leaving').forEach(n=>n.remove());
    }
    return readings;
@@ -54,7 +81,8 @@ run(async browser=>{
   assert.deepEqual(p.errors,[]);await p.close();
   const max=k=>Math.max(...result.map(x=>x[k]));
   rows.push({theme,w,reduced,checks:result.length,jump:max('jump'),drift:max('drift'),
-    minInfo:Math.min(...result.map(r=>r.info)),stable:result.every(r=>r.stable),wrongTheme:result.filter(r=>r.wrongTheme).length});
+    start:Math.max(...result.map(r=>r.start??0)),step:Math.max(...result.map(r=>r.step??0)),
+    split:Math.max(...result.map(r=>r.split??0)),minInfo:Math.min(...result.map(r=>r.info)),stable:result.every(r=>r.stable),wrongTheme:result.filter(r=>r.wrongTheme).length});
  }
  save('entry-continuity-'+(process.argv[2]||'current'),rows);console.table(rows);
  assert.ok(rows.every(r=>r.stable&&r.drift<1),'Entry jump or draft changed');
