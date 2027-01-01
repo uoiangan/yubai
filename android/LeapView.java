@@ -30,7 +30,7 @@ final class LeapView extends FrameLayout implements SurfaceHolder.Callback {
     private static final int PAPER = 0xfffffbf5;
     private static final int FPS = 120, DURATION = 1500, LAST = DURATION * FPS / 1000;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Runnable started, done;
+    private final Runnable prepareLanding, done;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final SurfaceView plane;
     private final Object surfaceLock = new Object();
@@ -42,7 +42,7 @@ final class LeapView extends FrameLayout implements SurfaceHolder.Callback {
     private volatile float fit;
     private long start = -1, lastCommit;
     private int count, maxGap;
-    private boolean queued, complete;
+    private boolean queued, complete, requestedLanding;
 
     private static final class Draw {
         final int color;
@@ -54,9 +54,9 @@ final class LeapView extends FrameLayout implements SurfaceHolder.Callback {
         }
     }
 
-    LeapView(Context context, Executor executor, Runnable started, Runnable done) {
+    LeapView(Context context, Executor executor, Runnable prepareLanding, Runnable done) {
         super(context);
-        this.started = started;
+        this.prepareLanding = prepareLanding;
         this.done = done;
         setBackgroundColor(PAPER);
         setContentDescription("鱼白，给生活留点余。点按跳过开屏");
@@ -181,8 +181,11 @@ final class LeapView extends FrameLayout implements SurfaceHolder.Callback {
     }
 
     void skip() {
+        if (disposed || skip) return;
         skip = true;
-        finish();
+        // The final frame can outlive playback while the WebView loads.
+        if (reported) done.run();
+        else finish();
     }
 
     boolean skipped() { return skip; }
@@ -256,8 +259,14 @@ final class LeapView extends FrameLayout implements SurfaceHolder.Callback {
             }
         }
         final long stamp = SystemClock.uptimeMillis();
-        if (count++ == 0) ui.post(() -> { if (!disposed) started.run(); });
-        else maxGap = Math.max(maxGap, (int) (stamp - lastCommit));
+        if (count++ > 0) maxGap = Math.max(maxGap, (int) (stamp - lastCommit));
+        // Launch the document immediately, but don't let its first visible
+        // draw monopolize the UI thread when a skip is most likely. Tie
+        // handoff to actual playback, leaving its last fifth for composition.
+        if (!requestedLanding && elapsed >= DURATION * 4 / 5) {
+            requestedLanding = true;
+            ui.post(() -> { if (!disposed) prepareLanding.run(); });
+        }
         lastCommit = stamp;
         if (elapsed < DURATION) { enqueue(); return; }
         complete = true;

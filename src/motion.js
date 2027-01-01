@@ -10,6 +10,9 @@ function syncMotion(fromMedia=null){
   lastReduced=reduced;
   document.documentElement.classList.toggle('noMotion',reduced);
   if(!reduced)return;
+  // Finishing each animation alone queues its cleanup for a later frame.
+  // Release every palette holder before an immediate resume or new drawer.
+  appearancePass?.finish();
   if(leapSession)endLeap(true);
   if(deckFrame&&finishDeck){cancelAnimationFrame(deckFrame);finishDeck()}
   if(dragFrame){cancelAnimationFrame(dragFrame);dragFrame=0}
@@ -118,6 +121,7 @@ function exitLayer(parent,instant=false,panelOnly=false){
   const ghost=document.createElement('div');ghost.inert=true;ghost.className='leaving'+(main&&!panelOnly?' dismissed':'');ghost.dataset.owner=parent.id;
   ghost.setAttribute('aria-hidden','true');
   const box=parent.lastElementChild,veil=parent.firstElementChild;
+  if(box.dataset.screen==='settings')handoffAppearance(box);
   const scroll=panelScroll(box).scrollTop,pose=surfacePose(box),alpha=getComputedStyle(veil).opacity;
   const color=getComputedStyle(veil).backgroundColor,previous=box.getAnimations();
   if(main&&$('#app').classList.contains('typing')&&box.querySelector('.entryPage #note:focus')){
@@ -140,6 +144,7 @@ function exitLayer(parent,instant=false,panelOnly=false){
   for(const node of ghost.querySelectorAll('[id],[data-a]')){
     node.removeAttribute('id');node.removeAttribute('data-a');
   }
+  appearancePass?.follow(ghost);
   $('#app').append(ghost);
   box.classList.remove('slide','reverse','nested');
   previous.forEach(a=>a.cancel());
@@ -416,7 +421,6 @@ function beginGesture(e){
   if(pointRecent(e))return;
   let el=e.target.closest('#fan,#scale,.handle,.calendarHead,.monthClip,.entryHead,.sheetHead,.pickerHead,.trendPlot');
   if(!el||!e.isPrimary||e.button!==0)return;
-  if(el.matches('.sheetHead'))el.parentElement.classList.remove('paletteCover');
   if(el.id==='scale'||el.id==='fan'){
     for(const leaf of leaves)leaf.getAnimations().forEach(a=>a.cancel());
     // The previous flick has already passed its threshold. Settle that selection
@@ -453,12 +457,16 @@ function moveGesture(e){
     if(vertical&&!el.matches('.handle')){
       const panel=el.closest('.sheet,.picker'),veil=panel.previousElementSibling;
       d.panel=panel;d.veil=veil;
+      if(panel.dataset.screen==='settings')handoffAppearance(panel);
       if(panel.parentElement===$('#layer'))uncoverWallet();
       const m=new DOMMatrix(getComputedStyle(panel).transform);
       d.startY=m.m42;d.startScale=m.a>0&&m.a<1.5?m.a:1;
       d.startOpacity=+getComputedStyle(veil).opacity;
       panel.getAnimations().forEach(a=>a.cancel());veil.getAnimations().forEach(a=>a.cancel());
       panel.classList.remove('slide','nested','reverse');veil.style.animation='none';
+      // Shrinking a form or closing the IME can leave a negative translation.
+      // The finger now owns that pose, including the fill below the sheet.
+      if(d.startY<0)trackSheetFill(panel,d.startY,null);
     }
     if(el.setPointerCapture&&el.isConnected){try{el.setPointerCapture(d.id)}catch{}}
     if(el.id==='scale'){
@@ -475,13 +483,23 @@ function moveGesture(e){
   }
   if(!dragFrame)dragFrame=requestAnimationFrame(()=>{dragFrame=0;if(d===drag)applyGesture(d)});
 }
+// A new keyboard inset changes the resting position, not the user's drag
+// distance. Keep this correction out of the dimmer and dismissal threshold.
+function anchorHeldPanel(d,top){
+  d.insetY=(d.insetY||0)+(top-d.panel.getBoundingClientRect().top)/screenScale();
+  const minY=Math.min(0,d.startY)+d.insetY;
+  if(minY<0)trackSheetFill(d.panel,minY,null);
+  else d.panel.classList.remove('fitting');
+  applyGesture(d);
+}
 function applyGesture(d){
   const {el,dx,dy}=d;
   if(el.matches('.handle')){$('#main').scrollTop=d.base-dy;return}
   if(d.panel){
-    const y=Math.max(0,d.startY+dy);
+    const y=Math.max(Math.min(0,d.startY),d.startY+dy);
     const s=Math.abs((d.startScale??1)-1)<.001?1:d.startScale+(1-d.startScale)*clamp(Math.abs(dy)/28,0,1);
-    d.panel.style.transform=s===1?`translate3d(0,${y}px,0)`:`translate3d(0,${y}px,0) scale(${s.toFixed(4)})`;
+    const offset=y+(d.insetY||0);
+    d.panel.style.transform=s===1?`translate3d(0,${offset}px,0)`:`translate3d(0,${offset}px,0) scale(${s.toFixed(4)})`;
     if(!d.panel.classList.contains('child'))d.veil.style.opacity=String(d.startOpacity*clamp(1-y/560,.18,1));
   }
   if(el.id==='fan'){
@@ -540,7 +558,12 @@ function stopGesture(e,cancel=false){
     }else{
       const pose=box.style.transform,alpha=getComputedStyle(d.veil).opacity;
       box.style.transform='';d.veil.style.opacity='';
-      animate(box,[{transform:pose},{transform:'none'}],495,spring);
+      const rebound=animate(box,[{transform:pose},{transform:'none'}],495,spring);
+      const minY=Math.min(0,d.startY)+(d.insetY||0);
+      if(minY<0){
+        if(rebound)trackSheetFill(box,minY,rebound);
+        else box.classList.remove('fitting');
+      }
       animate(d.veil,[{opacity:alpha},{opacity:1}],410);
     }
   }else if(el.id==='scale'){
@@ -953,11 +976,25 @@ function switchWallet(id){
   animate(lead.querySelector('.digits'),[{transform:'translateY(4px)'},{transform:'none'}],385,settle);
   haptic(changed?'lift':'drop');
 }
+function entryTint(){
+  const head=$('#layer .entryHead');
+  if(!head||reduce())return '';
+  const tint=getComputedStyle(head).backgroundColor;
+  head._tint?.cancel();
+  return tint;
+}
+function blendEntryTint(from){
+  const head=$('#layer .entryHead');
+  if(!head||!from||reduce())return;
+  // Finish at the live CSS colour, including the current theme.
+  head._tint=animate(head,[{backgroundColor:from},{}],420);
+}
 function updateEntry(kind,value){
-  const prev=draft.type,prevColor=(cmap[draft.cat]||cmap.其他)[1],order=['out','in','move'];
+  const prev=draft.type,order=['out','in','move'];
   const slide=kind==='type',swap=kind==='swap';
+  if(slide?value===prev:!swap&&draft.cat===value)return;
+  const tint=swap?'':entryTint();
   if(slide){
-    if(value===prev)return;
     if(value==='move'&&db.accounts.length<2){drawSheet();return notify('转账需要两个账户，请先在钱包添加另一个账户')}
     if(value==='move'&&isFx(draft))clearCurrency();
     else if(isFx(draft)&&draft.quote){delete draft.amount;delete draft.quote}
@@ -965,20 +1002,18 @@ function updateEntry(kind,value){
     if(draft.type==='move'&&(!bank(draft.to)||draft.from===draft.to))draft.to=(db.accounts.find(a=>a.id!==draft.from)||db.accounts[0]).id;
   }else if(swap)[draft.from,draft.to]=[draft.to,draft.from];
   else{
-    if(draft.cat===value)return;
     draft.cat=value;
-    if(typeof patchEntryCategory==='function'&&patchEntryCategory(value,prevColor)){
+    if(patchEntryCategory(value,tint)){
       haptic('select');return;
     }
   }
   drawSheet();
   if(slide){
     const delta=order.indexOf(value)-order.indexOf(prev);
-    animate($('.categories')||$('.transfers'),[{transform:'translateX('+Math.sign(delta)*32+'px)',opacity:.05},{transform:'none',opacity:1}],485,settle);
-    animate($('.infoRow'),[{opacity:.25,transform:'translateY(5px)'},{opacity:1,transform:'none'}],435,settle);
+    animate($('#layer .categories,#layer .transfers'),[{transform:'translateX('+Math.sign(delta)*18+'px)',opacity:.58},{transform:'none',opacity:1}],485,settle);
   }
   if(swap){
-    const ends=$$('.transferEnd'),diff=ends[1].offsetLeft-ends[0].offsetLeft;
+    const ends=$$('#layer .transferEnd'),diff=ends[1].offsetLeft-ends[0].offsetLeft;
     ends.forEach((el,i)=>animate(el.querySelector('.brand'),[
       {transform:'translateX('+(i?-diff:diff)+'px)'},
       {transform:'translate('+(i?-diff:diff)/2+'px,'+(i?23:-23)+'px) scale(.9)'},
@@ -986,8 +1021,8 @@ function updateEntry(kind,value){
     ],505,'cubic-bezier(.31,.44,.21,1.04)'));
     animate($('.transfers .iconbtn'),[{transform:'rotate(-180deg)'},{transform:'none'}],485,spring);
   }else{
-    animate($('.entryKind'),[{opacity:.1,transform:'translateY(8px)'},{opacity:1,transform:'none'}],415,settle);
-    animate($('.entryHead'),[{backgroundColor:'color-mix(in srgb,'+prevColor+' 13%,var(--sheet))'},{backgroundColor:'color-mix(in srgb,'+(cmap[draft.cat]||cmap.其他)[1]+' 13%,var(--sheet))'}],420);
+    animate($('#layer .entryKind'),[{opacity:.68,transform:'translateY(4px)'},{opacity:1,transform:'none'}],415,settle);
+    blendEntryTint(tint);
     if(!slide)animate($('.categories .selected .category'),[{transform:'scale(.8)'},{transform:'scale(1.09)'},{transform:'scale(1)'}],385,ease);
   }
   haptic('select');

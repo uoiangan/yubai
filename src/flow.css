@@ -100,7 +100,6 @@
 .warnText{color:var(--warn)}
 /* A drawer can scroll all the way to the end, but its text never meets the system handle.
    The bottom edge belongs to the moving panel so it travels with the panel on dismissal. */
-.edge .paletteVeil:after,
 .edge .sheet:not(.fixedForm):after,
 .edge .picker:not(.pick-skin):not(:has(>.moneyFilter)):after{
   content:"";display:block;position:sticky;z-index:4;bottom:0;pointer-events:auto;
@@ -111,7 +110,6 @@
 .edge .sheet:not(.fixedForm),.edge .picker{scroll-padding-bottom:calc(20px + var(--bot))}
 /* Keep the gesture inset opaque. Only the shadow extends over scrolling
    content, so the fade adds no hit area and never moves the footer. */
-.edge .paletteVeil::after,
 .edge .sheet:is([data-screen=settings],.edgeFade):not(.fixedForm)::after,
 .edge .picker.edgeFade:not(.pick-skin):not(:has(>.moneyFilter))::after{
   --fade-px:min(1px,var(--bot));

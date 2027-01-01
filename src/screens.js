@@ -277,8 +277,8 @@ function report(){
     return item&&item.value?{cat,number:item.count,value:item.value}:null;
   }).filter(Boolean).sort((a,b)=>b.value-a.value);
   const total=outgoing?out:inc,N=F.span(m),days=m===month?Number(today.slice(-2)):N;
-  const daily=(mo,st)=>{
-    const dayMap=outgoing?st.dayOut:st.dayIn,span=F.span(mo),res=[];
+  const daily=(mo,st,limit)=>{
+    const dayMap=outgoing?st.dayOut:st.dayIn,span=Math.min(F.span(mo),limit),res=[];
     let n=0;
     for(let i=1;i<=span;i++){
       const day=dayMap.get(mo+'-'+F.pad(i))||0;
@@ -286,8 +286,10 @@ function report(){
     }
     return res;
   };
-  const a=daily(m,cur).slice(0,days),b=daily(last,prev);
-  const max=Math.max(total,b.at(-1).total,1),px=i=>Math.round(320*i/(N-1)*10)/10;
+  // The current line stops at today. Last month's line stops at the
+  // shorter month. Off-axis transactions must not flatten either series.
+  const a=daily(m,cur,days),b=daily(last,prev,N),lineTotal=a.at(-1).total;
+  const max=Math.max(lineTotal,b.at(-1).total,1),px=i=>Math.round(320*i/(N-1)*10)/10;
   const masked=concealReport(outgoing?'out':'inc');
   const y=v=>concealReport(outgoing?'out':'inc')?134:Math.round((134-v*120/max)*10)/10;
   const curve=values=>values.map(({total},i)=>`${i?'L':'M'}${px(i)} ${y(total)}`).join(' ');
@@ -303,18 +305,18 @@ function report(){
     </div>
     <div class="heading"><h3>累计${name}</h3>${segment('repType',[['out','支出'],['in','收入']],repType)}</div>
     <div class="reportChart">
-      <div class="trendSummary"><span><i></i>${+m.slice(5)} 月 <b id="currValue">${reportAmount(total)}</b></span><span><i></i>${+last.slice(5)} 月 <b id="prevValue">${reportAmount(prior)}</b></span></div>
-      <div class="trendPlot" tabindex="0" role="slider" aria-label="选择日期查看累计${name}" aria-valuemin="1" aria-valuemax="${days}" aria-valuenow="${days}" aria-valuetext="${E(reportValueText(m,days,total,outgoing))}">
+      <div class="trendSummary"><span><i></i>${+m.slice(5)} 月 <b id="currValue">${reportAmount(lineTotal)}</b></span><span><i></i>${+last.slice(5)} 月 <b id="prevValue">${reportAmount(prior)}</b></span></div>
+      <div class="trendPlot" tabindex="0" role="slider" aria-label="选择日期查看累计${name}" aria-valuemin="1" aria-valuemax="${days}" aria-valuenow="${days}" aria-valuetext="${E(reportValueText(m,days,lineTotal,outgoing))}">
         <div class="trendStage">
           <svg viewBox="0 0 320 145" preserveAspectRatio="none" aria-hidden="true">
             <defs><linearGradient id="fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="currentColor" stop-opacity=".28"/><stop offset=".58" stop-color="currentColor" stop-opacity=".09"/><stop offset="1" stop-color="currentColor" stop-opacity=".01"/></linearGradient></defs>
             <path class="grid" d="M0 14H320M0 54H320M0 94H320M0 134H320"/>
-            <path class="oldLine" d="${curve(b.slice(0,N))}"/>
+            <path class="oldLine" d="${curve(b)}"/>
             <path class="areaFill" d="${lines} L${end} 134 L0 134 Z" fill="url(#fill)"/>
             <path class="curLine" d="${lines}" pathLength="1"/>
             <line id="guide" x1="${end}" x2="${end}" y1="6" y2="134"/>
           </svg>
-          <i id="anchor" aria-hidden="true" style="left:${(end*100/320).toFixed(4)}%;top:${(y(total)*100/145).toFixed(4)}%"></i>
+          <i id="anchor" aria-hidden="true" style="left:${(end*100/320).toFixed(4)}%;top:${(y(lineTotal)*100/145).toFixed(4)}%"></i>
         </div>
         <div class="axis">${[1,8,15,22,N].map(n=>`<span style="left:${(n-1)*100/(N-1)}%">${n}</span>`).join('')}</div>
       </div>
@@ -356,7 +358,7 @@ function patchReportMask(part=''){
   const masked=concealReport(r.outgoing?'out':'inc');
   const i=r.index,v=r.a[i],end=r.px(r.a.length-1),lines=r.curve(r.a);
   const oldLine=page.querySelector('.oldLine'),areaFill=page.querySelector('.areaFill'),curLine=page.querySelector('.curLine');
-  if(oldLine)oldLine.setAttribute('d',r.curve(r.b.slice(0,r.N)));
+  if(oldLine)oldLine.setAttribute('d',r.curve(r.b));
   if(areaFill)areaFill.setAttribute('d',`${lines} L${end} 134 L0 134 Z`);
   if(curLine)curLine.setAttribute('d',lines);
   const anc=$('#anchor');

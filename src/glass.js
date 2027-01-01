@@ -314,48 +314,187 @@ function selectSegment(rail,action){
   });
   settleSegment(rail,p);
 }
-// Switching the theme used to replace the controls and repaint every row on
-// each frame. Keep the live rail, fading only an inert copy of the old colors.
-// It belongs to the sheet, so Back, drag and nested navigation take it along.
-function fadeAppearance(panel){
-  const old=panel.querySelector(':scope>.paletteVeil');
-  const from=old?1-Number(getComputedStyle(old).opacity):1;
-  const css=getComputedStyle(panel);
-  const vars={};
-  for(const key of 'ink muted dim accent deep bg card sheet bg2 hair hover glass gain warn amber wall spot rule shadow rim tip rim-shadow milk glass-ink inlay'.split(' ')){
-    vars[key]=css.getPropertyValue('--'+key);
+// Read the exposed strip once, before modifying any styles. A small
+// overlap includes the toolbar shadow and rounded corners of the sheet.
+function markAppearanceEdges(panel){
+  const top=$('#app').getBoundingClientRect().top,limit=panel.getBoundingClientRect().top;
+  const candidates=$$('#actionBar,#main .homehead,#deck,#main>.panel>.totals,#main>.page>.pagehead,#main .calendarHead,#main .reportSummary,#walletLead');
+  const exposed=candidates.map(el=>{
+    const box=el.getBoundingClientRect();
+    return box.top<limit+12&&box.bottom>top-12;
+  });
+  candidates.forEach((el,i)=>el.classList.toggle('paletteEdge',exposed[i]));
+  return candidates.filter((el,i)=>exposed[i]);
+}
+// The same settings surface must be visible throughout the change. A new
+// translucent copy can arrive a frame late in WebView, briefly painting the
+// target palette and then the previous one. The registered CSS colors already
+// interpolate on the live drawer and reverse from their current values.
+function handoffAppearance(panel,openingChild=false){
+  // Moving a drawer can cancel its transitions. Read the current colors
+  // before either surface moves, including a partially reversed transition.
+  const effects=panel.getAnimations().filter(a=>a.transitionProperty?.startsWith('--'));
+  const paper=effects.find(a=>a.transitionProperty==='--sheet');
+  if(!paper||reduce())return;
+  const root=document.documentElement,app=$('#app');
+  const live=getComputedStyle(panel),from={};
+  for(const a of effects)from[a.transitionProperty]=live.getPropertyValue(a.transitionProperty);
+  const progress=paper.effect.getComputedTiming().progress??0;
+  // A child covers the dashboard. Only carry the exposed header colors
+  // across, without propagating every intermediate value to every row.
+  const holders=openingChild?[$('#layer'),$('#parents')]:[app];
+  const edges=[],stale=[];
+  for(const a of app.getAnimations({subtree:true})){
+    const key=a.transitionProperty,el=a.effect?.target;
+    if(!el||!(key==='color'||key==='background-color'||key?.startsWith('--')))continue;
+    if(!panel.contains(el)){
+      if(key!=='--settings-night'&&!el.matches('#app,#main,#main>.hero,#deck,#main>.panel,#main>.panel>.handle,#main .reportSummary,#actionBar,#status,#scrollEdge'))continue;
+      if(openingChild){
+        const pseudoElement=a.effect.pseudoElement||null;
+        const value=getComputedStyle(el,pseudoElement).getPropertyValue(key);
+        // One animation per exposed element, with its values sampled
+        // before moving either drawer.
+        let edge=edges.find(item=>item.el===el&&item.pseudoElement===pseudoElement);
+        if(!edge){edge={el,pseudoElement,from:{}};edges.push(edge)}
+        edge.from[key==='background-color'?'backgroundColor':key]=value;
+      }
+    }
+    stale.push(a);
   }
-  const color=css.color;
-  const b=panel.getBoundingClientRect(),scale=screenScale();
-  const navTop=$('#navigation').getBoundingClientRect().top,mainTop=$('#main').getBoundingClientRect().top;
-  old?.remove();
-  const veil=document.createElement('div');
-  veil.inert=true;veil.setAttribute('aria-hidden','true');veil.className='paletteVeil';
-  for(const node of panel.children)veil.append(node.cloneNode(true));
-  for(const el of veil.querySelectorAll('[id],[data-a],[data-segment],[aria-pressed]')){
-    for(const k of ['id','data-a','data-segment','aria-pressed'])el.removeAttribute(k);
+  root.classList.remove('paletteReady');
+  // transition-property:all can otherwise keep a previous transition alive.
+  for(const a of stale)a.cancel();
+  const options={duration:Math.max(64,190*(1-progress)),easing:'cubic-bezier(.29,.31,.28,1)'};
+  const tracks=holders.map(el=>{
+    el.classList.add('palettePass');
+    return el.animate([from,{}],options);
+  });
+  for(const edge of edges){
+    if('--settings-night' in edge.from){
+      edge.el.classList.add('palettePass');
+      holders.push(edge.el);
+    }
+    tracks.push(edge.el.animate([edge.from,{}],{...options,pseudoElement:edge.pseudoElement}));
   }
-  for(const [key,val] of Object.entries(vars))veil.style.setProperty('--'+key,val);
-  veil.style.color=color;
-  panel.append(veil);
-  // Only skip pixels safely below the curved corners while the panel is
-  // settled. Moving or reparenting it immediately exposes the whole page.
-  const edge=b.top+60*scale;
-  if(edge<navTop){
-    panel.classList.add('paletteCover');
-    $('#app').style.setProperty('--visible-before-sheet',(edge-mainTop)/scale+'px');
+  runAppearancePass(tracks,holders);
+}
+// A system or desktop change can arrive on any page, with a picker over
+// another sheet. Keep the colors on their common ancestor while it changes.
+function startWindowAppearance(dark){
+  const app=$('#app'),style=getComputedStyle(app);
+  const fields=style.getPropertyValue('--palette-surfaces').trim().split(',');
+  const from={};
+  if(CSS.supports('color','color-mix(in srgb, black, white)'))from['--settings-night']=dark?1:0;
+  else fields.push('--ink','--muted','--deep','--warn','--accent');
+  for(const field of fields)from[field]=style.getPropertyValue(field);
+  // When Settings is behind a second drawer, only the top of the
+  // dashboard is exposed. Leave its fully covered ledger at the endpoint.
+  const parent=$('#parents>.sheet[data-screen=settings]'),hero=$('#main>.hero');
+  const covered=parent&&hero&&!app.classList.contains('scrolled')&&
+    hero.getBoundingClientRect().bottom>parent.getBoundingClientRect().top+32;
+  const holders=covered?
+    [$('#layer'),$('#parents'),$('#pickerLayer'),$('#status'),$('#scrollEdge'),...markAppearanceEdges(parent),...$$('.leaving')].filter(Boolean):[app];
+  const options={duration:460,easing:'cubic-bezier(.5,.025,.58,.82)'};
+  const tracks=holders.map(el=>{
+    el.classList.add('palettePass');
+    return el.animate([from,{}],options);
+  });
+  if(covered){
+    // The exposed backdrop must move with the sheets, but inheriting the
+    // whole palette here would also repaint a fully covered ticket deck.
+    for(const el of [app,hero]){
+      tracks.push(el.animate([{backgroundColor:getComputedStyle(el).backgroundColor},{}],options));
+    }
   }
-  const fade=veil.animate([{opacity:from},{opacity:0}],{duration:510,easing:'ease-in-out',fill:'both'});
-  fade.onfinish=fade.oncancel=()=>{
-    veil.remove();
-    if(!panel.querySelector(':scope>.paletteVeil'))panel.classList.remove('paletteCover');
+  runAppearancePass(tracks,holders);
+}
+function runAppearancePass(tracks,holders){
+  const fade=tracks[0];
+  let paced=false;
+  // Finish events are queued. Even a paused effect can already have
+  // reached the end of its active interval.
+  const active=()=>fade.effect.getComputedTiming().progress!==null;
+  function release(){
+    if(appearancePass!==pass)return;
+    appearancePass=null;
+    for(const el of holders)el.classList.remove('palettePass');
+  }
+  const pass=appearancePass={
+    // An exiting child moves out of #layer into its own inert surface.
+    // Keep the original clock, including any skipped-frame correction.
+    follow(el){
+      if(holders[0].id==='app'||!active())return;
+      el.classList.add('palettePass');
+      holders.push(el);
+      const effect=new KeyframeEffect(fade.effect);
+      effect.target=el;
+      const copy=new Animation(effect,fade.timeline);
+      copy.currentTime=fade.currentTime;
+      if(!paced&&fade.playState==='running'){
+        if(fade.startTime===null)copy.play();
+        else copy.startTime=fade.startTime;
+      }
+      tracks.push(copy);
+    },
+    redirect(){
+      if(reduce()||document.hidden||!active()){
+        pass.finish();return false;
+      }
+      // The page is about to change its base colors again. Start each
+      // surface at its own rendered color, not either mode's end point.
+      const frames=tracks.map(a=>{
+        const effect=a.effect,style=getComputedStyle(effect.target,effect.pseudoElement);
+        const from={};
+        for(const key of Object.keys(effect.getKeyframes()[0])){
+          if(key.startsWith('--')||key==='color'||key==='backgroundColor')from[key]=style.getPropertyValue(key==='backgroundColor'?'background-color':key);
+        }
+        return from;
+      });
+      for(const [i,a] of tracks.entries()){
+        a.effect.setKeyframes([frames[i],{}]);
+        a.effect.updateTiming({duration:190});
+        a.currentTime=0;
+        if(!paced)a.play();
+      }
+      shown=0;last=performance.now();deadline=last+510;
+      return true;
+    },
+    finish(){for(const a of tracks)a.finish();release()}
   };
+  fade.onfinish=fade.oncancel=release;
+  // The first draw may cost several refresh intervals. Limit the advance
+  // on a late frame, but keep the whole handoff within a normal theme change.
+  let last=performance.now(),deadline=last+510,shown=0;
+  const pace=stamp=>{
+    if(appearancePass!==pass)return;
+    if(!paced&&fade.playState!=='running')return;
+    // The frame timestamp can predate construction of the new sheet.
+    const now=Math.max(stamp,performance.now());
+    // Keep the native timeline while draws are on time. After a stall,
+    // the animation can start and finish between two visible frames.
+    if(!paced){
+      const elapsed=fade.currentTime??0;
+      if(!document.hidden&&!reduce()&&now-last<=32&&elapsed-shown<=32&&now-(deadline-510)-elapsed<=32){
+        last=now;shown=elapsed;
+        requestAnimationFrame(pace);return;
+      }
+      paced=true;
+      for(const a of tracks)a.pause();
+    }
+    shown+=clamp(now-last,0,43);
+    last=now;
+    if(now>=deadline||document.hidden||reduce()||!active()||shown>=fade.effect.getComputedTiming().endTime){
+      pass.finish();return;
+    }
+    for(const a of tracks)a.currentTime=shown;
+    requestAnimationFrame(pace);
+  };
+  requestAnimationFrame(pace);
 }
 function applyAppearance(value){
   const panel=$('#layer>.sheet[data-screen=settings]'),rail=panel?.querySelector('[data-segment=mode]');
-  const next=value==='auto'?(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):value;
   if(!saveBook({...db,theme:value}))return;
-  if(rail&&next!==displayMode&&!reduce()&&getComputedStyle(panel).transform==='none')fadeAppearance(panel);
+  refreshExpiredPreview();
   theme();
   if(rail)selectSegment(rail,'mode:'+value);
 }

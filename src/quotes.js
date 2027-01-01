@@ -105,11 +105,12 @@ const X=(function(F){
   function extract(text,today){
     const norm=text.trim().normalize('NFKC');
     if(!relevant(norm))return null;
+    const issue=F.amountIssue(norm);if(issue)throw Error(issue);
     if(unsupported.test(tokenize(norm)))throw Error('暂不支持这种货币单位，请在手动记账中查看可选币种');
     const receipt=F.receiptCue(norm);
     if(receipt&&F.unsettled(norm))throw Error('请核对这笔外币是否已到账，以及收款方向');
     if(/换汇|购汇|结汇|互转|提现|取现|取出|取款|存入|存款/.test(norm)||F.transferVerb.test(norm)&&!receipt)throw Error('购汇或结汇请在钱包点外币余额，账户间转账请走转账页');
-    if(F.invalidTxStatus(norm)||/汇率|又(?:买|扣|刷|花|存|付|收)|另(?:外)?(?:付|刷|扣|花|收)|再(?:付|刷|扣|花|收)|明天|后天|美分|手续费|[?？]|多少|查询|预算|(?:^|[^\d])[+−-]\s*\d/.test(norm))throw Error('请写一笔已发生的外币收支，不含手续费、退款或问题');
+    if(F.invalidTxStatus(norm)||/汇率|又(?:买|扣|刷|花|存|付|收)|另(?:外)?(?:付|刷|扣|花|收)|再(?:付|刷|扣|花|收)|美分|手续费|[?？]|多少|查询|预算|(?:^|[^\d])[+−-]\s*\d/.test(norm))throw Error('请写一笔已发生的外币收支，不含手续费、退款或问题');
     let tagged=tokenize(norm.replace(/(?:尾号|后四位|末四位|尾数|卡号后四位)\s*(?:是|为)?\s*\d{4}(?!\d)/g,''),true);
     // Convert Chinese decimals/scaled phrases before expanding explicit units (万/千/百) via exact decimal shifting.
     tagged=tagged.replace(/(?<![0-9.点])([零〇一二两三四五六七八九十百千]+(?:点[零〇一二三四五六七八九]+)?)\s*([万千百])(?=\s*【|[。!，,\s]|$)/g,(all,cn,unit)=>{
@@ -168,15 +169,23 @@ const X=(function(F){
     }
     return pair;
   }
-  function pickAccount(text,accounts,currency,active=''){
+  function pickAccount(text,accounts,currency,active='',{issuer,tail}={}){
     const norm=s=>String(s||'').normalize('NFKC').replace(/\s/g,'').toLowerCase(),s=norm(text);
-    const match=network(s);
-    const hits=accounts.filter(a=>[a.name,a.issuer,a.aka,({wx:'微信',ali:'支付宝',cash:'现金',school:'校园卡'})[a.id]].some(w=>w&&norm(w).length>=2&&s.includes(norm(w))));
+    const networks=Object.keys(netKeys).filter(k=>netKeys[k].test(s));
+    if(networks.length>1)return '';
+    const match=networks[0],mentions=w=>w&&norm(w).length>=2&&s.includes(norm(w));
+    // Look for explicit names on the whole book. Removing incompatible cards
+    // first would erase evidence of a conflict with the issuer or suffix.
+    const labels={wx:'微信',ali:'支付宝',cash:'现金',school:'校园卡'};
+    const named=accounts.filter(a=>mentions(a.name)||mentions(labels[a.id]));
+    const hits=named.length?named:accounts.filter(a=>mentions(a.issuer)||mentions(a.aka));
     let eligible=hits.length?hits:accounts.filter(a=>a.id==='bank'||a.network||a.issuer||a.fx||a.card);
+    if(issuer)eligible=eligible.filter(a=>a.issuer===issuer);
+    if(tail)eligible=eligible.filter(a=>F.matchesTail(a,tail));
     if(match)eligible=eligible.filter(a=>a.network===match);
-    if(active&&!hits.length&&eligible.some(a=>a.id===active))return active;
     if(eligible.length===1)return eligible[0].id;
-    if(!hits.length&&!match){
+    if(!hits.length&&!match&&!issuer&&!tail){
+      if(active&&eligible.some(a=>a.id===active))return active;
       const candidates=eligible.filter(a=>Object.hasOwn(a.fx||{},currency));
       if(candidates.length===1)return candidates[0].id;
     }

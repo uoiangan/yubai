@@ -33,10 +33,21 @@ function hiddenRecords(){
   return ['首页已隐藏',`<div class="inside"><p class="help">这些流水仍在日历、搜索和统计中。恢复后，最近六笔会出现在首页。</p>${items.map(r=>`<div class="hiddenItem">${rowItem(r)}${btn('restoreRecent:'+r.id,'恢复','textlink')}</div>`).join('')}</div>`];
 }
 function recordActions(r){return `<div class="detailActions">${btn((r.homeHidden?'restoreRecent:':'hideRecent:')+r.id,r.homeHidden?'恢复首页显示':'从首页隐藏','secondary')}${btn('requestDelete:'+r.id,'删除记录','secondary dangerText')}</div>`}
+function billDeleteTip(r){
+  const plan=db.bills.find(b=>b.id===r.bill);
+  if(!plan)return '原计划已移除，只删除这笔历史流水。';
+  if(plan.paused)return '原计划已暂停。删除流水不会恢复计划。';
+  // A manually linked payment can predate processing. Only the plan's
+  // progress, not how the row was linked, determines whether it can recur.
+  if(F.autoHandled(plan,r.due))return '只删除这期流水。下次打开不会补回，后续账期仍按计划执行。';
+  const scheduled=F.occurrence(plan,F.cycleIndex(plan,r.due));
+  if(plan.auto&&scheduled.slice(0,7)===r.due.slice(0,7)&&scheduled>=(plan.autoFrom||today)){
+    return scheduled>today?'删除后本期恢复待扣，到期仍会自动记账。':'本期已到期，删除后可能重新自动记账。';
+  }
+  return '删除后将重新计算这个账期的待扣状态。';
+}
 function deletePrompt(r){
-  const plan=r.bill?db.bills.find(b=>b.id===r.bill):null;
-  const autoLock=!!(r.autoBill||r.autoMatched||(plan&&r.due&&F.autoHandled(plan,r.due)));
-  const tip=autoLock?'只删除这期流水。下次打开不会补回，后续账期仍按计划执行。':r.bill?'删除后将重新计算这个账期的待扣状态。':r.type==='move'?'会同时更新转出和转入两个账户。':r.type==='exchange'?'会同时更新人民币和外币余额。':'会同时更新账户余额和统计。';
+  const tip=r.bill?billDeleteTip(r):r.type==='move'?'会同时更新转出和转入两个账户。':r.type==='exchange'?'会同时更新人民币和外币余额。':'会同时更新账户余额和统计。';
   return ['删除这笔记录？',`<div class="inside verifyDelete"><div class="row">${ci(r.cat,42)}<span class="grow"><strong>${E(r.note||r.cat)}</strong><small>${r.date} · ${E(bank(r.from).name)}</small></span><strong class="value">${valueLabel(r)}</strong></div>
      <p class="help">${tip}删除后可在提示中撤销。</p><div class="confirmPair">${btn('back','取消','secondary')}${btn('deleteRow','确认删除','primary')}</div></div>`];
 }

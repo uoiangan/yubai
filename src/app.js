@@ -1,13 +1,23 @@
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const E=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const APP_VERSION='1.0.4',VERSION=APP_VERSION;
-const key='yubai-ledger-v1', pathsTabs=['home','calendar','add','report','wallet'],tabs=['概览','日历','记账','报告','钱包'];
+const APP_VERSION='1.0.5',VERSION=APP_VERSION;
+const pathsTabs=['home','calendar','add','report','wallet'],tabs=['概览','日历','记账','报告','钱包'];
 let now=()=>F.iso(new Date()), today=now(), month=today.slice(0,7);
 let db,storageError='',loadError='',loadErrorDetail='',loadErrorRaw=null,lastSavedRaw=null,lastSaveIssue=null,deferredResume=false,pendingDiskSync=false;
 const makeRev=()=>'r_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,8);
 let pendingBackupImport=null,walletLayoutDirty=false,backupBusy=false,quotaWarned=false,heroHeight=0;
+let quotaPending=false,quotaTimer=null;
 let tab='home',selected=today,repMonth=month,repType='out',walletId='',slot=0,atDate='',sheet='',draft={},expr='',billForm={},source='manual',editingQuick=-1;
 let displayMode='light',toastTimer,undoToken=0,undo=null,api=null,pending=null,requestId=0,reply='',inputText='';
+let clippedShare=false;
+const sentenceLimit=360;
+function sentenceIssue(){
+  if(clippedShare)return '分享超过 360 字符，仅预览开头。';
+  return inputText.length>sentenceLimit?'超过 360 字符，请只保留完整的一笔。':'';
+}
+function clearSentence(){
+  inputText=reply='';clippedShare=false;
+}
 let apiStorageIssue=false;
 function hasApiStore(){
   return NATIVE&&typeof window.Yubai?.readAiConfig==='function';
@@ -32,7 +42,6 @@ function clearApiConfig(){
 }
 const MAX_CENTS=9999999999,MAX_BAL_CENTS=999999999999,BACKUP_MAX_BYTES=12*1024*1024;
 const VALID_MARKS=new Set(['leap','shoal','dawn','ledger','loop','classic']);
-const VALID_THEMES=new Set(['light','dark','auto']);
 const VALID_REPORT_KEYS=new Set(['out','inc','avg','balance']);
 const FORBIDDEN_IDS=new Set(['__proto__','constructor','prototype']);
 const QUICK_KEYS=new Set(['cat','note','amount','from']);
@@ -193,28 +202,45 @@ function validateBook(data){
   }
   if(data.savings!==undefined&&!validSavingsEnvelope(data.savings))throw Error('本机扩展数据格式异常');
 }
-let initialDiskRaw=undefined;
-try{
-  initialDiskRaw=localStorage.getItem(key);
-  if(initialDiskRaw!==null){
-    const parsed=JSON.parse(initialDiskRaw);
-    validateBook(parsed);
-    db=parsed;lastSavedRaw=initialDiskRaw;
-  }else db=F.emptyBook();
+function readLocalLedger(preview){
+  let raw,parsed;
+  try{
+    if(preview?.error&&preview.raw===undefined)throw preview.error;
+    // The document can still be loading when another tab writes. Reuse a
+    // parse only for the same bytes, including a previously bad snapshot.
+    raw=localStorage.getItem(key);
+    if(raw!==null){
+      const unchanged=preview?.raw===raw;
+      if(unchanged&&preview.error)throw preview.error;
+      parsed=unchanged?preview.book:JSON.parse(raw);
+      validateBook(parsed);
+      db=parsed;
+    }else db=F.emptyBook();
+    lastSavedRaw=raw;loadErrorRaw=null;loadError=loadErrorDetail=storageError='';
+    return true;
+  }catch(e){
+    loadErrorRaw=raw;
+    // JSON syntax errors can contain a fragment of private ledger text.
+    loadErrorDetail=raw===undefined?'本机存储暂时不可读':
+      e?.name==='SyntaxError'?'JSON 格式损坏':e?.message||'本地数据格式异常';
+    loadError=storageError='无法读取本地账本（'+loadErrorDetail+'）。仅显示临时空账本，不覆盖旧数据。';
+    db=F.emptyBook();
+    db.theme=recoveryAppearance(parsed?.theme);
+    return false;
+  }
 }
-catch(e){
-  loadErrorRaw=initialDiskRaw;
-  loadErrorDetail=e?.message||'本地数据格式异常';
-  loadError=storageError='无法读取本地账本（'+loadErrorDetail+'）。仅显示临时空账本，不覆盖旧数据。';
-  db=F.emptyBook();
+const startedWithoutBook=readLocalLedger(takeOpeningLedger())&&lastSavedRaw===null;
+function retryLedgerRead(){
+  if(!loadError)return;
+  const ok=readLocalLedger();
+  pendingBackupImport=null;pendingDiskSync=false;lastSaveIssue=null;
+  undo=null;slot=0;atDate=deckAnchor='';deckCache=null;
+  render(false);
+  if(sheet==='settings'||sheet==='backup')drawSheet();
+  notify(ok?(lastSavedRaw===null?'本机尚未保存账本':'已重新读取本机账本'):loadError,'','',ok?2900:6000);
 }
 const bank=id=>db.accounts.find(a=>a.id===id);
-function compareRowsDesc(a,b){
-  if(a.date!==b.date)return a.date>b.date?-1:1;
-  const ta=a.time||'',tb=b.time||'';
-  return ta>tb?-1:ta<tb?1:0;
-}
-const sorted=rows=>rows.slice().sort(compareRowsDesc);
+const sorted=rows=>rows.slice().sort(F.compareRowsDesc);
 let viewCacheVer=0;
 const viewCache={ver:-1,db:null,rowsLen:-1,acctsLen:-1,billsLen:-1,pockets:null,balances:null,sortedRows:null,wallet:null,paid:null,months:new Map(),searchIdx:null,searchExtra:null};
 function bumpViewCache(){
@@ -361,6 +387,11 @@ function hideToast(onlySeat=''){
   if(!toast||onlySeat&&toast.dataset.seat!==onlySeat)return;
   clearTimeout(toastTimer);
   toast.className='';toast.inert=true;
+  // Dismissal cancels the timer that would otherwise release this
+  // callback and the old ledger snapshot it closes over.
+  delete toast.dataset.undo;
+  undo=null;
+  queueQuotaNotice();
 }
 function notify(text,action='',label='',duration=2900){
   const toast=$('#toast'),seat=sheet||picker?'dialog':'aboveNav';
@@ -412,6 +443,7 @@ function notify(text,action='',label='',duration=2900){
     toast.className='';toast.inert=true;
     if(token&&toast.dataset.undo===String(token))undo=null;
     delete toast.dataset.undo;
+    queueQuotaNotice();
   },duration);
 }
 function setDashboardInert(block){
@@ -439,14 +471,31 @@ function setDashboardInert(block){
   $('#actionBar').inert=block;
   const tools=$('#tools');if(tools)tools.inert=block;
 }
+function queueQuotaNotice(){
+  if(!quotaPending||quotaTimer!==null)return;
+  quotaTimer=setTimeout(()=>{
+    quotaTimer=null;
+    // Leave Undo and error messages visible for their full duration.
+    // A dismissed or expired toast will wake the pending notice once.
+    if(!quotaPending||document.hidden||$('#toast')?.classList.contains('up'))return;
+    quotaPending=false;quotaWarned=true;
+    notify('本机存储空间接近上限，建议导出备份或清理卡面照片。','','',5500);
+  },320);
+}
 function checkStorageQuota(len){
-  if(len>3500000&&!quotaWarned){
-    quotaWarned=true;
-    setTimeout(()=>{
-      const t=$('#toast');
-      if(!t?.dataset.undo)notify('本机存储空间接近上限，建议导出备份或清理卡面照片。','','',5500);
-    },320);
-  }else if(len<=3000000)quotaWarned=false;
+  if(len<=3000000)quotaWarned=false;
+  quotaPending=len>3500000&&!quotaWarned;
+  if(quotaPending)queueQuotaNotice();
+  else if(quotaTimer!==null){
+    clearTimeout(quotaTimer);
+    quotaTimer=null;
+  }
+}
+function recordLedgerWrite(encoded){
+  // Previewing and confirming can span other changes in this very window.
+  // Drop the old payload on a successful change, including a private transfer.
+  if(pendingBackupImport&&encoded!==lastSavedRaw)pendingBackupImport={expired:true};
+  lastSavedRaw=encoded;
 }
 function saveBook(next=db,silent=false,opts={}){
   const forceRecover=!!opts.forceRecover;
@@ -469,8 +518,12 @@ function saveBook(next=db,silent=false,opts={}){
     return false;
   }
   if(forceRecover){
-    if(loadErrorRaw!==undefined&&disk!==loadErrorRaw){
-      lastSaveIssue={code:'conflict',message:'账本在其他窗口已变更，请刷新后再操作，本次未覆盖。'};
+    // An I/O failure leaves the original bytes unknown. A later successful
+    // read is not evidence that the user reviewed this version.
+    if(disk!==loadErrorRaw){
+      lastSaveIssue=loadErrorRaw===undefined
+        ?{code:'unread',message:'首次读取未成功，请重新读取并核对原账本。本次未覆盖。'}
+        :{code:'conflict',message:'账本在其他窗口已变更，请刷新后再操作，本次未覆盖。'};
       if(!silent)notify(lastSaveIssue.message,'','',6000);
       return false;
     }
@@ -494,7 +547,7 @@ function saveBook(next=db,silent=false,opts={}){
     if(!silent)notify(lastSaveIssue.message,'','',6000);
     return false;
   }
-  lastSavedRaw=encoded;db=next;storageError='';lastSaveIssue=null;pendingDiskSync=false;
+  recordLedgerWrite(encoded);db=next;storageError='';lastSaveIssue=null;pendingDiskSync=false;
   if(forceRecover){loadError='';loadErrorDetail='';loadErrorRaw=null}
   bumpViewCache();
   checkStorageQuota(encoded.length);
@@ -526,22 +579,24 @@ function flushPendingDiskSync(){
   try{raw=localStorage.getItem(key)}
   catch{notify('无法读取其他窗口的更新，请刷新核对。','','',5500);return false}
   if(raw===lastSavedRaw)return false;
-  if(!raw){
+  if(raw===null){
     notify('账本在其他窗口被清空，请核对或导出备份。','','',6000);
     return false;
   }
+  let parsed;
   try{
-    const parsed=JSON.parse(raw);
+    parsed=JSON.parse(raw);
     validateBook(parsed);
-    db=parsed;lastSavedRaw=raw;loadError=loadErrorDetail=storageError='';loadErrorRaw=null;pendingBackupImport=null;
-    undo=null;slot=0;atDate=deckAnchor='';deckCache=null;
-    bumpViewCache();render(true);
-    notify('已同步其他窗口的账本更新');
-    return true;
   }catch{
     notify('其他窗口写入了异常账本数据，请刷新后核对。','','',6000);
     return false;
   }
+  db=parsed;lastSavedRaw=raw;loadError=loadErrorDetail=storageError='';loadErrorRaw=null;pendingBackupImport=null;
+  checkStorageQuota(raw.length);
+  undo=null;slot=0;atDate=deckAnchor='';deckCache=null;
+  bumpViewCache();render(true);
+  notify('已同步其他窗口的账本更新');
+  return true;
 }
 function buildDailyBackup(includePhotos=false){
   const accounts=db.accounts.map(a=>{
@@ -666,6 +721,10 @@ function handleBackupImportPayload(name,content){
 }
 function confirmBackupImport(){
   if(!pendingBackupImport)return;
+  if(pendingBackupImport.expired){
+    if(sheet==='backup'||sheet==='settings')drawSheet();
+    return notify('预览后本机账本有更新，请重新选择备份。','','',5000);
+  }
   let keepSavings=null;
   if(loadError){
     const salvage=salvageSavingsFromDisk();
@@ -685,7 +744,7 @@ function confirmBackupImport(){
   const wasRecover=!!loadError;
   if(!saveBook(batch.book,false,{forceRecover:wasRecover}))return;
   pendingBackupImport=null;
-  slot=0;atDate=deckAnchor='';deckCache=null;walletId='';selected=today;repMonth=month;repType='out';inputText=reply='';undo=null;
+  slot=0;atDate=deckAnchor='';deckCache=null;walletId='';selected=today;repMonth=month;repType='out';clearSentence();undo=null;
   render(false);
   const billNotice=dueMessage(batch);
   if(sheet==='backup'||sheet==='settings')drawSheet();
@@ -700,7 +759,7 @@ function recoverResetBook(){
   const fresh={...F.emptyBook(),...(salvage.rev?{rev:salvage.rev}:{}),...(keepSavings?{savings:keepSavings}:{})};
   if(!saveBook(fresh,false,{forceRecover:true}))return;
   pendingBackupImport=null;
-  slot=0;atDate=deckAnchor='';deckCache=null;walletId='';selected=today;repMonth=month;repType='out';inputText=reply='';undo=null;
+  slot=0;atDate=deckAnchor='';deckCache=null;walletId='';selected=today;repMonth=month;repType='out';clearSentence();undo=null;
   const cleared=clearApiConfig();
   render(false);
   if(sheet==='recoverReset')back();
@@ -728,14 +787,44 @@ function haptic(kind='select'){
   }
   window.Yubai.tap(kind);
 }
+// Android's WebView can report the host's fixed light launch theme. Read
+// the device setting once, then keep it current via configuration changes.
+const colorPreference=matchMedia('(prefers-color-scheme: dark)');
+let deviceNight=NATIVE?window.Yubai?.systemDark?.():undefined;
+let rememberedAppearance,appearancePass=null;
+function resolveTheme(preference){
+  if(preference!=='auto')return preference||'light';
+  return (deviceNight??colorPreference.matches)?'dark':'light';
+}
+window.yubaiSystemTheme=dark=>{
+  if(!NATIVE||typeof dark!=='boolean')return;
+  deviceNight=dark;
+  if(db.theme==='auto')theme();
+};
 function theme(){
-  displayMode=db.theme==='auto'?(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):db.theme;
+  displayMode=resolveTheme(db.theme);
+  // Restoration and a text share can create a new Android surface before
+  // WebView is ready. Remember only the mode, never any ledger data.
+  const preference=db.theme||'light';
+  if(NATIVE&&!loadError&&window.Yubai?.rememberAppearance&&rememberedAppearance!==preference){
+    window.Yubai.rememberAppearance(preference);
+    rememberedAppearance=preference;
+  }
   const root=document.documentElement;
   // Rendering a new page with the same palette need not invalidate Android
   // system bars via the synchronous WebView bridge.
   if(root.dataset.theme===displayMode)return;
-  if(root.dataset.theme&&!reduce())root.classList.add('paletteReady');
+  const redirected=appearancePass?.redirect();
+  // A category animation samples the previous painted colour. Discard
+  // that sample on a palette change, also for suspended or exiting forms.
+  if(root.dataset.theme)for(const head of $$('.entryHead'))head._tint?.cancel();
+  const animate=!!root.dataset.theme&&!redirected&&!reduce()&&!document.hidden;
+  const settings=animate&&$('#layer>.sheet[data-screen=settings]');
+  if(settings)markAppearanceEdges(settings);
+  root.classList.toggle('paletteReady',!!settings);
+  if(animate&&!settings)startWindowAppearance(root.dataset.theme==='dark');
   root.dataset.theme=displayMode;
+  delete root.dataset.opening;
   document.querySelector('meta[name=theme-color]').content=displayMode==='dark'?'#121a26':'#edf1f6';
   if(NATIVE&&window.Yubai)window.Yubai.dark(displayMode==='dark');
 }
@@ -772,8 +861,13 @@ window.yubaiInsets=(left,top,right,bottom,keyboard)=>{
   uncoverWallet();
   const typing=keyboard>bottom;
   const target=$('#pickerLayer .picker')||$('#layer .sheet');
-  const retarget=lastInsets&&target&&!reduce()&&!app.classList.contains('leavingIme')&&app.classList.contains('typing')!==typing;
-  const oldTop=retarget?target.getBoundingClientRect().top:0;
+  const wasTyping=app.classList.contains('typing');
+  // An input method can change height without disappearing (suggestions,
+  // symbols, handwriting). Pick up the current position even mid-flight.
+  const resizeIme=typing&&wasTyping&&Math.abs(parseFloat(app.style.getPropertyValue('--keyboard'))-keyboard/ratio)>1;
+  const held=lastInsets&&target&&drag?.panel===target?drag:null;
+  const retarget=lastInsets&&target&&!held&&!reduce()&&!app.classList.contains('leavingIme')&&(wasTyping!==typing||resizeIme);
+  const oldTop=held||retarget?target.getBoundingClientRect().top:0;
   lastInsets=signature;
   heroHeight=0;
   // System bars can resize a stationary scroller without a resize or scroll event.
@@ -788,10 +882,15 @@ window.yubaiInsets=(left,top,right,bottom,keyboard)=>{
   for(const [name,px] of Object.entries({left,top,right,bot:typing?0:bottom,keyboard:typing?keyboard:0,navInset:bottom})){
     app.style.setProperty('--'+name,(px/ratio)+'px');
   }
-  if(retarget){
+  if(held)anchorHeldPanel(held,oldTop);
+  else if(retarget){
     target.getAnimations().forEach(a=>a.cancel());target.classList.remove('slide','nested','reverse');
     const dy=(oldTop-target.getBoundingClientRect().top)/screenScale();
-    if(Math.abs(dy)>1)animate(target,[{transform:'translateY('+dy+'px)'},{transform:'none'}],425,'cubic-bezier(.35,.1,.24,1.065)');
+    if(Math.abs(dy)>1){
+      const motion=animate(target,[{transform:'translateY('+dy+'px)'},{transform:'none'}],425,'cubic-bezier(.35,.1,.24,1.065)');
+      // The keyboard is still up, so its normal exit filler is stationary.
+      if(resizeIme&&dy<0)trackSheetFill(target,dy,motion);
+    }
   }
   if(typing)requestAnimationFrame(keepFocusVisible);
   if(tab==='wallet'&&$('#main .stack')){

@@ -64,6 +64,20 @@ test('network and account matching does not guess between two saved cards',()=>{
  list.push({id:'g',name:'境外卡',network:'visa'});assert.equal(X.pickAccount('Visa花了20美元',list,'USD'),'');
  assert.equal(X.pickAccount('招行visa 20美元',list,'USD'),'bank');
 });
+test('explicit card evidence takes precedence over the wallet selection',()=>{
+ const list=[{id:'bank',name:'旅行卡',issuer:'招商银行',network:'visa',desc:'储蓄卡 · ４８３２'},
+   {id:'other',name:'咖啡卡',issuer:'工商银行',network:'visa',desc:'储蓄卡 7551',fx:{USD:500}}];
+ assert.equal(X.pickAccount('Visa 20美元',list,'USD','bank'),'');
+ assert.equal(X.pickAccount('Visa 20美元',list,'USD','bank',{tail:'7551'}),'other');
+ assert.equal(X.pickAccount('Visa 20美元',list,'USD','other',{tail:'4832'}),'bank');
+ assert.equal(X.pickAccount('旅行卡 Visa',list,'USD','other',{tail:'7551'}),'');
+ assert.equal(X.pickAccount('旅行卡 Visa',list,'USD','other',{issuer:'工商银行'}),'');
+ assert.equal(X.pickAccount('Visa 万事达 20美元',list,'USD'),'');
+ assert.equal(X.pickAccount('20美元',list,'USD','bank'),'bank');
+ assert.equal(X.pickAccount('20美元',list,'USD'),'other');
+ assert.deepEqual(F.receiptWords('尾号4832收到25元',list)?.found,['bank']);
+ assert.equal(F.receiptWords('尾号4832收到25元',[{...list[0],desc:'储蓄卡 148320'}]),null);
+});
 test('RMB-settled foreign card keeps both figures and only moves RMB, even after adding an FX balance',()=>{
  const db={accounts:[{id:'b',balance:50000}],rows:[]};
  const row={from:'b',currency:'USD',foreign:2000,amount:14463,type:'out',settlement:'CNY',date};

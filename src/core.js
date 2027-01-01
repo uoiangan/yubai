@@ -110,12 +110,19 @@ const F=(()=>{
       (a.currency||'CNY')===(b.currency||'CNY')&&sa===sb&&
       (a.foreign||a.amount)===(b.foreign||b.amount)&&!!norm(a.note)&&norm(a.note)===norm(b.note);
   }
+  function compareRowsDesc(a,b){
+    if(a.date!==b.date)return a.date>b.date?-1:1;
+    const ta=a.time||'',tb=b.time||'';
+    return ta>tb?-1:ta<tb?1:0;
+  }
   function paidPeriods(rows,latest=null){
     const map=new Map();
     for(const r of rows){
       if(latest&&r.bill){
         const prev=latest.get(r.bill);
-        if(!prev||(r.due||r.date)>(prev.due||prev.date))latest.set(r.bill,r);
+        // Recent history follows the ledger. Only the paid set below
+        // follows the billing cycle, which can be prepaid or paid late.
+        if(!prev||compareRowsDesc(r,prev)<0)latest.set(r.bill,r);
       }
       if((r.type&&r.type!=='out')||!r.bill||!r.due)continue;
       let set=map.get(r.bill);
@@ -386,7 +393,7 @@ const F=(()=>{
   }
   // "from" is the affected account for an ordinary income. A second account
   // exists only for a transfer between two owned accounts.
-  const tailPattern=/(?:尾号|后四位|末四位|尾数|卡号后四位)(?:为|是)?(\d{4})(?!\d)/;
+  const tailPattern=/(?:尾号|后四位|末四位|尾数|卡号后四位)\s*(?:为|是)?\s*(\d{4})(?!\d)/;
   const sendingGift=/(?:发|送)(?:了|出)?(?:一?个)?(?:[\d.零一二两三四五六七八九十百千元块角毛分¥￥\s]{0,14})?红包/;
   const toMeGift=/(?:(?:给|往|向)我(?:的?A)?|发给我|转给我|打给我)(?:发|送)?(?:了|出)?(?:一?个)?(?:[\d.零一二两三四五六七八九十百千元块角毛分¥￥\sA]{0,14})?红包|(?:收[到了]|抢[到了]|领[到了])(?:一?个)?(?:[\d.零一二两三四五六七八九十百千元块角毛分¥￥\sA]{0,14})?红包/;
   const inbound=/入[账帐]|进[账帐]|到[账帐]|收[到款]|收了|收进|转入|转进|转来|转我|转给我|(?:给|往|向)我的?.{1,10}转|汇入|(?:发|打|汇|寄)给我|(?:打|发|汇|存)(?:到|进)了?(?:我|A)|给我.{0,12}(?:转|发|打|充|汇)|(?:生活费|零花钱|零用钱|工资|奖金|红包|补贴|补助|收入)|打到我|打进我|打了.{0,10}(?:元|块)|多了.{0,12}(?:元|块)/;
@@ -394,8 +401,34 @@ const F=(()=>{
   const spent=/支出|花[掉了费]|吃饭|买|消费|扣[款了除]|花出去|付款|用掉|发红包|送红包/;
   const invalidReceipt=/失败|取消|退[款回]|还款|退还|返还|手续费|收款码|[?？吗]|多少|怎么|没有|未[入到收转]|没.{0,4}(?:收|转|入|到)|尚未|还没|待(?:收|入|到|转)|预计|预定|计划|可能|想要?|准备|记得|别记|不[是要会]|明天|后天|下[周月个]|将要|应该|待确认|转出|转走|冲正|撤回|撤销|已拒绝|明细|查询|查账|我给我|我向我|我自己的|取出|取款|提现|调拨|互转|又转|[+−-]\s*\d|他[的]?收|她[的]?收|朋友收到|收到了?我的|(?<!给|替|帮|向|往|为)我[又也]?(?:从|用.{0,9}给|给(?!我)|转|汇|发给|打给|往)|给(?:爸|妈|朋友|别人|小王|他|她|同事|同学|家人)|转给(?!我)|(?:转入|转了?)到?(?:自己|自己的)/;
   const thirdPartyReceived=/(?:对方|商家|商户|卖家|店家|别人|他|她|老板|快递|外卖|平台|医院|学校|房东).{0,6}(?:已?收[到款了]|已?到[账帐]|已?入[账帐])|收[到了](?:货|快递|包裹|外卖|商品)/;
-  const invalidStatusPattern=/退款|退回|退了|退还|退货|返还|返现|还款|失败|取消|已?撤销|已?撤回|已?冲正|已?拒绝|已?作废|未支付|未成功|没成功|未完成|没完成|没付|未付|没买|未买|没扣款|未扣款|没有扣款|没有支付|没花|未付款|收款码|预计|预定|计划|准备|打算|可能|想要|尚未|还没|待付|待扣/;
-  const invalidTxStatus=s=>invalidStatusPattern.test(String(s||'').normalize('NFKC'));
+  const invalidStatusPattern=/退款|退回|退了|退还|退货|返还|返现|还款|收款码|预计|预定|计划|准备|打算|可能|想要|尚未|还没/;
+  const failedPayment=/余额不足|额度不足|失败|取消|撤销|撤回|冲正|拒绝|作废|未成功|没成功|未完成|没完成|没付|未付|没买|未买|没扣款|没有扣款|没有支付|没花|待付|待扣/;
+  // A pasted payment notice may wrap the status across several lines.
+  // "微信支付中餐" describes the meal, while "支付中，请稍候" is pending.
+  const pendingPayment=/(?:正在|等待|待|未)(?:支付|付款|扣款|扣费|交易|转账|汇款|收款)|(?:支付|付款|扣款|扣费|交易|转账|汇款|收款)(?:状态(?:为)?:?)?(?:超时|处理中|进行中|中(?!国|午|餐|饭|药))|待处理|待(?:确认|入账|到账)|未(?:到账|收到|入账)/;
+  function statusText(input){
+    // Preserve the word boundary in “支付中 午餐”, even when the next line
+    // begins with a noun that could otherwise be read as “中午” or “中餐”.
+    return String(input||'').normalize('NFKC').replace(/(?<!中)[\s\u200b-\u200d\u2060]+/g,'');
+  }
+  const incomplete=s=>failedPayment.test(s)||pendingPayment.test(s);
+  const paymentIncomplete=input=>incomplete(statusText(input));
+  function invalidTxStatus(input){
+    const s=statusText(input);
+    if(invalidStatusPattern.test(s)||incomplete(s)||/(?:请勿|不要|别)记|[?]|吗[!。]*$/.test(s))return true;
+    // A purchase can already have been paid for a future service.
+    return /明天|明[早晚]|明日|后天|下(?:个)?(?:周|星期|月)|下礼拜/.test(s)&&
+      !/已(?:经)?(?:付款|支付|付了|扣款|扣了|消费)|(?:支付|付款|扣款)成功|花了|实付|实扣/.test(s);
+  }
+  const expenses={
+    居住:/水电费|水费|电费|房租/,日用:/洗衣|日用|洗发|洗手液/,
+    饮品:/咖啡|茶|饮料|可乐|水(?!果)|拿铁|瑞幸/,
+    餐饮:/食堂|面馆|午餐|晚餐|早餐|夜宵|吃|饭|餐|火锅|外卖|烤肉|汉堡|面包|水果/,
+    交通:/地铁|公交|高铁|打车|滴滴|骑行|单车/,学习:/文具|书|资料|打印/,
+    娱乐:/电影|游戏|KTV/i,医疗:/药|医院|医疗/,订阅:/会员|续费|订阅|Claude|GPT/i,
+    通讯:/话费/,购物:/超市|商店|淘宝|买|购物|京东/
+  };
+  const expenseCategory=s=>Object.keys(expenses).find(c=>expenses[c].test(s))||'其他';
   const incomeCategory=s=>/零花钱|零用钱/.test(s)?'生活费':cats.in.find(c=>c!=='其他'&&s.includes(c))||'其他';
   const receiptCue=s=>!thirdPartyReceived.test(s)&&(!sendingGift.test(s)||toMeGift.test(s))&&inbound.test(s)&&(!spent.test(s)||/到账|入账|收到|收款|转入/.test(s)||toMeGift.test(s));
   const unsettled=s=>invalidReceipt.test(s)||/收[款到].{0,20}(?:又|再|另)|[二两三四五六七八九十百千\d]笔/.test(s);
@@ -423,12 +456,16 @@ const F=(()=>{
       .replace(/(\d{1,10})\s*分钱/g,(_,f)=>fmt(Number(f)))
       .replace(standaloneFen,(_,f)=>fmt(Number(f)));
   }
+  function matchesTail(account,tail){
+    const text=((account.name||'')+' '+(account.desc||'')).normalize('NFKC');
+    return /^\d{4}$/.test(tail)&&(text.match(/\d+/g)||[]).includes(tail);
+  }
   function receiptWords(s,accounts){
     let text=s.replace(/\s/g,''),all=accounts||seed('2000-01-01',false).accounts;
     const tail=tailPattern.exec(text);
     if(!tail&&/尾号|后四位|末四位|尾数/.test(text))return null;
     if(!tail)return accountWords(text,accounts);
-    const matched=all.filter(a=>new RegExp('(?:^|\\D)'+tail[1]+'(?!\\d)').test(a.name+' '+(a.desc||'')));
+    const matched=all.filter(a=>matchesTail(a,tail[1]));
     const stripped=text.replace(tail[0],'尾号');
     if(!matched.length||tailPattern.test(stripped))return null;
     const isCard=a=>a.id==='bank'||!ids.includes(a.id)&&(a.issuerAliases?.length||a.design?.issuer||/银行|储蓄卡|信用卡/.test((a.name||'')+(a.desc||'')));
@@ -480,13 +517,43 @@ const F=(()=>{
     return checkDraft({type:'in',cat,from:found[0]||fallbackAcc,amount,date,note},today,accounts);
   }
   const explicitDatePattern=/(?:(\d{4})[-/年](\d{1,2})[-/月](\d{1,2})(?:日|号)?|(\d{1,2})月(\d{1,2})(?:日|号)?)/;
+  // Validate the entire number before stripping any thousands separator.
+  // A prefix match in "12,3456" would otherwise turn it into 123456.
+  function invalidGrouping(input){
+    const s=input.normalize('NFKC').replace(/[\u200b-\u200d\u2060]/g,' ');
+    // Match account aliases without spaces only after checking the original
+    // numeric boundaries. A line break may separate two amounts.
+    const body=s.replace(/(?<!\d)\d{1,2}:\d\d(?::\d\d)?(?!\d)/g,'·')
+      .replace(/(?:尾号|后四位|末四位|尾数|卡号后四位)\s*(?:为|是)?\s*\d{4}(?!\d)/g,'·')
+      .replace(explicitDatePattern,'·');
+    if(/\d\s+(?:[.,]\s*)?\d|\d[.,]\s+\d/.test(body))return true;
+    if(!body.includes(','))return false;
+    for(const token of body.match(/\d+(?:[.,]+\d+)+/g)||[]){
+      if(token.includes(',')&&!/^\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?$/.test(token))return true;
+    }
+    return false;
+  }
+  // Match the entire quantity, including decimals and grouped digits. Removing
+  // only the last digit of a weight or size could leave a false price.
+  const quantity=/(?<![\d.,])(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?\s*(?:杯|件|张|份|瓶|顿|晚|罐|盒|本书|本|支|只|双|节课|个|次|号线|公里|千米|公斤|千克|厘米|毫升|克|斤|分钟|小时|点(?!心)|期|站|折|%|(?:[kmgt]b|kg|km|ml|cm)(?![a-z]))(?![元块])/gi;
+  function amountIssue(input){
+    const s=input.normalize('NFKC').replace(/[\u200b-\u200d\u2060]/g,' ');
+    if(/(?<!\d)\.\s*\d|\d\.{2,}/.test(s))return '请核对金额的小数点，整数部分为零时请写 0.5。';
+    if(/(?<!\d)(?:[-−]|负)\s*[¥$€£]?\s*\d/.test(s))return '金额前有负号，请核对收支方向后使用正数填写。';
+    if(invalidGrouping(s))return '请核对金额分组，数字之间不要留空格或换行。千位分组示例 1,234.56 元。';
+    if(/(?:验证码|校验码|订单号|支付单号|交易单号|流水号)\s*[:#为是]?\s*\d/.test(s))return '请去掉验证码或单号，只保留交易金额和用途。';
+    const rest=s.replace(quantity,' ');
+    if(rest!==s&&!/[\d零〇一二两三四五六七八九十百千]/.test(rest))return '只看到数量或规格，请补上实际金额。';
+    return '';
+  }
   function parse(input,today,accounts){
     let s=input.trim().normalize('NFKC');
+    if(s.length>500||amountIssue(s))return null;
     s=s.replace(/->/g,'→').replace(/(收到|入[账帐]|到[账帐]|进[账帐]|收款)(\s*:?\s*)\+(?=[¥￥]?\s*\d)/,'$1$2');
     s=normalizeCnyUnits(s);
     const stamp=explicitDatePattern.exec(s);
     if(stamp&&/昨天|昨日|前天|昨晚|今天|今日|明天|后天/.test(s))return null;
-    if(!s||s.length>500||foreignText(s)||invalidTxStatus(s)||/美元|美金|港币|欧元|[$€]|明天|上周|上月|上个月|前几天|后天|前日|没有/.test(s))return null;
+    if(!s||s.length>500||foreignText(s)||invalidTxStatus(s)||/美元|美金|港币|欧元|[$€]|上周|上月|上个月|前几天|前日|没有/.test(s))return null;
     if(/\d(?:\.\d+)?\s*[wWkK](?=\s*(?:元|块|人民币|$|[，,。!\s]))/.test(s))return null;
     let parsedDate=shift(today,/前天/.test(s)?-2:/昨天|昨日|昨晚/.test(s)?-1:0);
     let sNoDate=s;
@@ -507,14 +574,12 @@ const F=(()=>{
     const sNum=sNoDate
       .replace(/(?<!\d)\d{1,2}:\d\d(?::\d\d)?(?!\d)/g,' ')
       .replace(/(?<![\d.])\d+(?:\s*\/\s*\d+)+\s*(?:[GTKM]B?|[gtkm]b?|寸|英寸|核|Hz|W)(?![A-Za-z\d])/g,' ')
-      .replace(/(?<![\d.])\d+\s*(?:杯|件|张|份|瓶|顿|晚|罐|盒|本书|本|支|只|双|节课)(?![元块])/g,' ')
+      .replace(quantity,' ')
       .replace(/(\d{1,3}(?:,\d{3})+(?:\.\d+)?)/g,m=>m.replaceAll(',',''));
     let a=sNum.replace(/[.,。]$/,'').match(/\d+(?:\.\d+)?/g);
     if(a?.length!==1||!calc(a[0])||/^\.\d|[^\d]\.\d|\d\.{2}|\d(?!\d)(?:号|日|点|年|月|个|杯|次|分钟|分秒|分[钟鐘期享数配秒类析毫厘之别开成手裂辨散寸量甜裤熟满糖冰])/.test(sNum))return null;
     let type=!thirdPartyReceived.test(s)&&(!sendingGift.test(s)||toMeGift.test(s))&&!spent.test(words.pattern)&&/收入|工资|兼职|收到|到账|奖金|生活费|收款/.test(words.pattern)?'in':'out';
-    let map=type==='in'?{生活费:/生活费/,工资:/工资/,奖金:/奖金/,兼职:/兼职/,红包:/红包/}:
-      {饮品:/咖啡|茶|饮料|可乐|水|拿铁|瑞幸/,餐饮:/食堂|面馆|午餐|晚餐|早餐|夜宵|吃|饭|餐|火锅|外卖|烤肉|汉堡|面包|水果/,交通:/地铁|公交|高铁|打车|滴滴|骑行|单车/,学习:/文具|书|资料|打印/,日用:/洗衣|日用|洗发/,娱乐:/电影|游戏|KTV/i,医疗:/药|医院|医疗/,订阅:/会员|续费|订阅|Claude|GPT/i,购物:/超市|商店|淘宝|买|购物|京东/,居住:/电费|房租/,通讯:/话费/};
-    const cat=Object.keys(map).find(c=>map[c].test(s))||'其他';
+    const cat=type==='in'?incomeCategory(s):expenseCategory(s);
     const fallbackAcc=accounts?.length?(accounts.some(a=>a.id==='wx')?'wx':accounts[0].id):'wx';
     const from=words.found[0]||fallbackAcc;
     let note=sNum.replace(/前天|昨天|昨日|今天|今日|昨晚|今早|微信支付|微信|支付宝|银行卡|校园卡|饭卡|现金|支付成功|成功付款|付款|花了|花费|消费|收到|支出|收入|[，,。:：¥￥ ]/g,'').replace(/\d+(\.\d+)?(元|块钱|块)?/,'').trim().slice(0,60);
@@ -553,6 +618,6 @@ const F=(()=>{
     return db;
   }
   // END historical fixtures
-  return {emptyBook,accountKind,pad,iso,dt,shift,days,span,month,cats,ids,calc,total,balances,pockets,minor,currencies,wholeCurrency,foreignValid,foreignText,chineseAmount,receiptCue,unsettled,invalidTxStatus,incomeCategory,tailPattern,transferVerb,spent,receiptWords,settlement,occurrence,cycleIndex,autoHandled,sameCharge,paidPeriods,postDue,upcoming,dueWindow,nextPerBill,rates,cny,charge,shortages,checkDraft,parse,seed};
+  return {emptyBook,accountKind,pad,iso,dt,shift,days,span,month,cats,ids,calc,total,balances,pockets,minor,currencies,wholeCurrency,foreignValid,foreignText,chineseAmount,receiptCue,unsettled,invalidTxStatus,paymentIncomplete,invalidGrouping,amountIssue,incomeCategory,expenseCategory,tailPattern,matchesTail,transferVerb,spent,receiptWords,settlement,occurrence,cycleIndex,autoHandled,sameCharge,compareRowsDesc,paidPeriods,postDue,upcoming,dueWindow,nextPerBill,rates,cny,charge,shortages,checkDraft,parse,seed};
 })();
 if(typeof module!=='undefined')module.exports=F;

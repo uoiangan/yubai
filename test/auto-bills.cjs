@@ -2,6 +2,22 @@ const test=require('node:test'),assert=require('node:assert/strict'),F=require('
 function plan(more={}){return {id:'music',name:'乐听',amount:1590,currency:'CNY',from:'wx',start:'2026-01-23',period:1,auto:true,autoFrom:'2026-12-22',...more}}
 const ledger=(...bills)=>({...F.seed('2026-12-22',false),bills});
 const run=(db,day)=>F.postDue(db,day);
+test('最近入账按实际日期和时间选取，已付账期仍按计划月份去重',()=>{
+ const b=plan({start:'2026-12-31',autoFrom:'2026-12-01'});
+ const row={bill:b.id,billPeriod:1,type:'out',amount:b.amount,from:b.from,cat:'订阅',note:b.name};
+ const last={...row,id:'dec',date:'2027-01-01',time:'14:00',due:'2026-12-31'};
+ const next={...row,id:'jan',date:'2026-12-30',time:'15:00',due:'2027-01-31'};
+ for(const earlier of [next,{...next,date:last.date,time:'08:30'},{...next,date:last.date,time:''}]){
+  for(const rows of [[last,earlier],[earlier,last]]){
+   const latest=new Map(),paid=F.paidPeriods(rows,latest);
+   assert.equal(latest.get(b.id).id,last.id,earlier.date+' '+earlier.time);
+   assert.deepEqual([...paid.get(b.id)].sort(),['2026-12','2027-01']);
+   const db={...ledger(b),rows};
+   assert.equal(run(db,'2027-01-31').added,0);
+   assert.equal(F.upcoming(db,'2027-01-01',1)[0].date,'2027-02-28');
+  }
+ }
+});
 test('例行检查没有新账期时不扫描历史流水，到期当天照常核对并补记',()=>{
  const db=ledger(plan({autoThrough:'2026-12-23'}),plan({id:'next',start:'2027-01-02'}));
  let reads=0;

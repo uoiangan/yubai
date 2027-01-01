@@ -55,8 +55,27 @@ function arrangeForm(panel){
   if(forget)footer.append(forget);
   footer.append(save);panel.append(footer);
 }
+function stripSuspendedControls(root,bindings){
+  for(const c of root.querySelectorAll('[id],[data-a]')){
+    if(c.id==='secret')c.value='';
+    if(bindings)bindings.push([c,c.id,c.dataset.a]);
+    c.removeAttribute('id');c.removeAttribute('data-a');
+  }
+}
+function refreshBackupSettings(){
+  const parent=historyStack.at(-1);
+  if(parent?.name!=='settings')return;
+  // The selection, budget and preferences can remain visible above the
+  // backup drawer. Keep its actual surface, pose and scroll position.
+  const body=document.createElement('template');
+  body.innerHTML=sheetContent('settings')[1];
+  stripSuspendedControls(body.content);
+  parent.el.querySelector(':scope > .inside').replaceWith(body.content);
+  parent.el.scrollTop=parent.scroll;
+}
 function suspendedSheet(){
   const el=$('#layer .sheet'),scroll=panelScroll(el).scrollTop;
+  if(sheet==='settings')handoffAppearance(el,true);
   const start=surfacePose(el);
   yieldKeyboard();
   const height=getComputedStyle(el).height;
@@ -74,11 +93,7 @@ function suspendedSheet(){
   const bindings=(sheet==='assistant'||sheet==='entry')&&!el.querySelector('textarea:disabled')?[]:null;
   // The real panel stays behind the child, with no interactive IDs or stale actions.
   el.inert=true;el.setAttribute('aria-hidden','true');el.removeAttribute('aria-modal');
-  for(const c of el.querySelectorAll('[id],[data-a]')){
-    if(c.id==='secret')c.value='';
-    if(bindings)bindings.push([c,c.id,c.dataset.a]);
-    c.removeAttribute('id');c.removeAttribute('data-a');
-  }
+  stripSuspendedControls(el,bindings);
   el.classList.remove('slide','nested','reverse');el.style.transform='';
   return {name:sheet,value:current,scroll,fields,bindings,el,from,start,restHeight:parseFloat(height),form:sheet==='entry'?{draft:{...draft},expr,editingQuick}:null};
 }
@@ -165,17 +180,30 @@ function settleSheetHeight(panel,oldTop){
   panel.classList.remove('slide','nested','reverse');
   const dy=(oldTop-panel.getBoundingClientRect().top)/screenScale();
   if(Math.abs(dy)<.75)return;
-  const layer=panel.parentElement;
-  layer.style.setProperty('--fill-height',Math.max(0,panel.offsetHeight-34)+'px');
-  panel.classList.add('fitting');
   const resize=animate(panel,[{transform:'translate3d(0,'+dy+'px,0)'},{transform:'none'}],415,settle);
+  trackSheetFill(panel,dy,resize);
+}
+function trackSheetFill(panel,dy,resize){
+  const layer=panel.parentElement;
+  // Fill only below both header positions. Using the final height on
+  // growth exposed a flat strip above the still-moving rounded corners.
+  const visibleHeight=panel.offsetHeight-Math.max(0,dy);
+  layer.style.setProperty('--fill-height',Math.max(0,visibleHeight-34)+'px');
+  panel.classList.add('fitting');
   panel._resize=resize;
+  if(!resize)return; // held by a drag until release
   resize.oncancel=resize.onfinish=()=>{
     if(panel._resize===resize){panel.classList.remove('fitting');panel._resize=null}
   };
 }
 function drawSheet(animateIn=false,reverse=false,returnPose='',retained=null){
   uncoverWallet();
+  // A closing picker belongs to the outgoing sheet. Once another sheet
+  // takes focus it must not tint or cover the new controls.
+  if(animateIn)for(const el of $$('.leaving[data-owner=pickerLayer]')){
+    el.classList.add('retiring');
+    el.dataset.owner='previousPicker';
+  }
   const layer=$('#layer'),nested=historyStack.length>0;
   const prior=$('#layer .sheet');
   const y=animateIn?0:panelScroll(prior)?.scrollTop||0;
@@ -208,12 +236,13 @@ function drawSheet(animateIn=false,reverse=false,returnPose='',retained=null){
     // Updating a tab during the initial slide must not replace the moving surface.
     panel.innerHTML=head+body;
     panel.setAttribute('aria-label',title||'记一笔');
+    if(sheet==='backup')refreshBackupSettings();
   }else{
     prior?.remove();
     layer.insertAdjacentHTML('beforeend',`<div class="sheet ${cl} ${motion} ${nested?'child':''}" data-screen="${sheet}" role="dialog" aria-label="${E(title||'记一笔')}" aria-modal="true">${head}${body}</div>`);
     panel=$('#layer .sheet');
   }
-  panel.classList.toggle('fromManual',sheet==='assistant'&&historyStack.at(-1)?.name==='entry');
+  panel.classList.toggle('fromManual',assistantFromManual());
   if(animateIn&&!reverse&&sheet==='entry'&&nested){
     const prev=historyStack.at(-1);
     if(prev?.start.keyboard>0)panel.classList.add('afterKeyboard');
@@ -269,8 +298,9 @@ function dismiss(){
 }
 function preferredReturn(){
   // On save, return to the originating list or to a still-unfinished manual entry.
-  return historyStack.findLastIndex((item,i)=>['settings','bills','quickEdit'].includes(item.name)||
-    (item.name==='entry'&&!(sheet==='foreignEntry'&&i===historyStack.length-1)));
+  return historyStack.findLastIndex((item,i)=>item.interrupted||['settings','bills','quickEdit'].includes(item.name)||
+    (item.name==='entry'&&!(sheet==='foreignEntry'&&i===historyStack.length-1)&&
+      !(sheet==='billMatch'&&current?.submitting&&item.form?.draft?.bill===current.bill.id)));
 }
 function resumeSheet(index){
   hideToast('dialog');
@@ -281,6 +311,7 @@ function resumeSheet(index){
   exitLayer($('#layer'),false,true);
   if(!keep)showParent();
   sheet=prev.name;current=prev.value;
+  if(prev.interrupted)({inputText,reply,clippedShare,source}=prev.interrupted);
   if(prev.form){draft=prev.form.draft;expr=prev.form.expr;editingQuick=prev.form.editingQuick}
   drawSheet(true,true,returnPose,keep?prev:null);
   const panel=$('#layer .sheet');
@@ -288,6 +319,7 @@ function resumeSheet(index){
     const field=panel.querySelector('#'+id);
     if(field&&field.value!==value)field.value=value;
   }
+  if(sheet==='budget')refreshBudget();
   restorePanelScroll(panelScroll(panel),prev.scroll);
   // Keep the single scrim on its current timeline, even on a very early back.
 }
@@ -323,21 +355,17 @@ function loadMoreList(){
   if(end<rows.length&&more)more.textContent='再看 '+Math.min(50,rows.length-end)+' 笔';
   else more?.remove();
 }
-function patchEntryCategory(cat,prevColor){
+function patchEntryCategory(cat,tint){
   const page=$('#layer .entryPage');
   if(!page||sheet!=='entry')return false;
   const nextColor=(cmap[cat]||cmap.其他)[1];
-  const oldColor=prevColor||page.style.getPropertyValue('--c')||nextColor;
   page.style.setProperty('--c',nextColor);
   const kind=page.querySelector('.entryKind');
   if(kind){
     kind.innerHTML=`${ci(cat,36)}<strong>${draft.type==='move'?'账户互转':E(cat)}</strong>${entryCcy()}`;
-    animate(kind,[{opacity:.1,transform:'translateY(8px)'},{opacity:1,transform:'none'}],415,settle);
+    respond(kind,0,4,415,1,0,.68);
   }
-  const head=page.querySelector('.entryHead');
-  if(head){
-    animate(head,[{backgroundColor:'color-mix(in srgb,'+oldColor+' 13%,var(--sheet))'},{backgroundColor:'color-mix(in srgb,'+nextColor+' 13%,var(--sheet))'}],420);
-  }
+  blendEntryTint(tint);
   const list=page.querySelector('.categories');
   if(list){
     for(const b of list.querySelectorAll('button')){
@@ -350,9 +378,25 @@ function patchEntryCategory(cat,prevColor){
   }
   return true;
 }
+function backupStatus(){
+  return pendingBackupImport?.expired?'预览已失效':pendingBackupImport?'待确认恢复':'导出与恢复';
+}
+function refreshExpiredPreview(){
+  if(!pendingBackupImport?.expired)return;
+  if(sheet==='backup'&&$('#layer [data-a="backup:confirmImport"]'))return drawSheet();
+  // Keep a sliding settings panel and its appearance selector mounted.
+  for(const el of $$('#parents .backupStatus,#layer .backupStatus')){
+    if(el.textContent!==backupStatus())el.textContent=backupStatus();
+  }
+}
 function backupConfirmCard(){
   const p=typeof pendingBackupImport!=='undefined'?pendingBackupImport:null;
   if(!p)return '';
+  if(p.expired)return `<div class="backupSummary">
+    <div class="kicker">本机账本有更新</div>
+    <p class="help">为保留预览后的更改，原恢复确认已失效。仍需恢复时，请重新选择备份文件。</p>
+    <div class="backupActions">${primary('backup:import','重新选择备份')}${btn('backup:cancelImport','取消','secondary')}</div>
+  </div>`;
   const s=p.summary||{};
   const span=s.fromDate&&s.toDate?(s.fromDate===s.toDate?s.fromDate:s.fromDate+' 至 '+s.toDate):'暂无流水';
   return `<div class="backupSummary">
@@ -367,17 +411,20 @@ function backupConfirmCard(){
 }
 function loadErrorCard(){
   if(!loadError)return '';
-  const detail=typeof loadErrorDetail==='string'&&loadErrorDetail?`<p class="help">${E(loadErrorDetail)}</p>`:'';
+  const unread=loadErrorRaw===undefined;
   return `<div class="card recoverCard">
     <div class="kicker">本机账本读取异常</div>
-    <p class="help">${E(loadError)}</p>${detail}
+    <p class="help">${E(loadError)}</p>
+    ${unread?'<p class="help">请重新读取，核对原账本后再恢复或重建。</p>':''}
+    ${primary('recover:retry','重新读取')}
     <div class="backupActions">
       ${btn('recover:exportRaw',I('note',17)+'导出原始数据','secondary')}
-      ${btn('backup:import',I('wallet',17)+'从备份恢复','secondary')}
-      ${btn('recover:reset',I('reset',17)+'安全重建账本','secondary dangerText')}
-    </div></div>${backupConfirmCard()}`;
+      ${unread?'':btn('backup:import',I('wallet',17)+'从备份恢复','secondary')+
+        btn('recover:reset',I('reset',17)+'安全重建账本','secondary dangerText')}
+    </div></div>${unread?'':backupConfirmCard()}`;
 }
 function backupSection(){
+  if(loadError&&loadErrorRaw===undefined)return loadErrorCard();
   const confirm=backupConfirmCard();
   if(confirm)return confirm;
   return `<div class="card compact">
@@ -391,7 +438,7 @@ const dangerOpt=(a,n,t,msg='')=>btn(a,I(n,21)+`<b>${t}</b><small>${msg}</small>`
 const guideKey='yubai-guide-1';
 let guideOffered=false;
 function offerGuide(){
-  if(guideOffered||initialDiskRaw!==null||loadError)return;
+  if(guideOffered||!startedWithoutBook||loadError)return;
   requestAnimationFrame(()=>{
     if(guideOffered||sheet||picker||leapSession||tab!=='home'||lastSavedRaw||document.hidden)return;
     try{if(localStorage.getItem(guideKey)==='seen')return}
@@ -420,8 +467,25 @@ function turnGuide(i){
   $('#layer .guideFoot .primary')?.focus({preventScroll:true});
   haptic('select');
 }
-function sheetContent(){
-  switch(sheet){
+function budgetLines(limit){
+  const due=fixed(month),held=sum(due,F.cny),out=cachedMonthStats(month).monthOut;
+  const rest=F.span(month)-Number(today.slice(-2))+1;
+  const daily=limit==null?'—':money(Savings.daily(db,limit,out,held,rest,fixedRmbReserved(due),cachedBalances()));
+  return [['本月已花',money(out)],['本月待扣',money(held)],['剩余天数（含今天）',rest+' 天'],['日均可用',daily]];
+}
+function refreshBudget(){
+  // A resume can change the date or post bills while the keyboard is up.
+  // Keep the input, selection, IME and moving surface intact.
+  const input=$('#layer [data-screen="budget"] #limit');
+  if(!input)return;
+  const lines=budgetLines(F.calc(input.value.trim()));
+  input.closest('.card').querySelectorAll('.pair b').forEach((el,i)=>{
+    const value=lines[i][1];
+    if(el.textContent!==value)el.textContent=value;
+  });
+}
+function sheetContent(name=sheet){
+  switch(name){
     case 'trade':return ['记录换汇',tradePanel()];
     case 'foreignEntry':return ['核对外币收支',foreignPanel()];
     case 'entry':return ['记一笔',entry(),'entry'];
@@ -431,7 +495,7 @@ function sheetContent(){
     case 'settings':return ['鱼白设置',`<div class="inside">
       <div class="identity"><b>${fish(40)}</b><div><h2>鱼白</h2><small>${APP_VERSION}　·　本机账本</small></div></div>
       ${loadErrorCard()}
-      <div class="card compact">${opt('guide','note','新手教程','3 步上手')}${opt('api','ai','AI 接口',apiStorageIssue?'需重新配置':api?.saved?'已保存 · '+E(api.label):api?'本次已配置':'可选')}${opt('bills','ticket','周期账单',db.bills.length+' 项')}${opt('budget','coin','每月预算',db.budget?money(db.budget, '¥',0):'未设置')}${opt('open:backup','note','本地备份',pendingBackupImport?'待确认恢复':'导出与恢复')}</div>
+      <div class="card compact">${opt('guide','note','新手教程','3 步上手')}${opt('api','ai','AI 接口',apiStorageIssue?'需重新配置':api?.saved?'已保存 · '+E(api.label):api?'本次已配置':'可选')}${opt('bills','ticket','周期账单',db.bills.length+' 项')}${opt('budget','coin','每月预算',db.budget?money(db.budget, '¥',0):'未设置')}${opt('open:backup','note','本地备份',`<span class="backupStatus">${backupStatus()}</span>`)}</div>
       <div class="card compact"><div class="field optField">${I('moon',21)}<span>外观</span>${segment('mode',[['light','浅色'],['dark','深色'],['auto','系统']],db.theme)}</div>
       ${opt('marks','palette','鱼白标志',fishMarks[brandMark()].name)}${opt('haptics','vibrate','触感反馈',db.haptics===false?'关闭':'跟随系统')}${opt('hide',db.hidden?'hide':'eye','隐藏金额',db.hidden?'已隐藏':'显示中')}${opt('quickEdit','edit','随手记模板')}</div>
       <div class="card compact">${dangerOpt('blank','note','从空账本开始')}</div>
@@ -455,8 +519,7 @@ function sheetContent(){
     }
     case 'blank':return ['从空账本开始',`<div class="inside"><p>将清除全部日常账户、流水、预算、模板、周期计划、偏好和 AI 密钥。请先导出日常备份。此操作无法撤销。</p>${btn('really:'+sheet,'确认清除并开始新账本','primary danger')}${btn('back','取消','secondary')}</div>`];
     case 'budget':{
-      let due=fixed(month),held=sum(due,F.cny),rmbHeld=typeof fixedRmbReserved==='function'?fixedRmbReserved(due):held,out=typeof cachedMonthStats==='function'?cachedMonthStats(month).monthOut:F.total(db.rows,month).out,rest=F.span(month)-Number(today.slice(-2))+1;
-      return ['月度预算',`<div class="inside"><div class="card">${field('每月预算（元）',input('limit',db.budget?(db.budget/100).toFixed(2):'','输入预算金额','text','inputmode="decimal" maxlength="11"'))}${pair('本月已花',money(out))}${pair('本月待扣',money(held))}${pair('剩余天数（含今天）',rest+' 天')}${pair('日均可用',money(Savings.daily(db,db.budget,out,held,rest,rmbHeld,typeof cachedBalances==='function'?cachedBalances():null)))}</div><p class="help">在剩余预算和日常账户的人民币净余额中取较小值，减去本月待扣，再均分给剩余天数。待扣转为实付后不会重复计算。</p>${primary('setBudget','保存预算')}</div>`];
+      return ['月度预算',`<div class="inside"><div class="card">${field('每月预算（元）',input('limit',db.budget?(db.budget/100).toFixed(2):'','输入预算金额','text','inputmode="decimal"'))}${budgetLines(db.budget).map(([label,value])=>pair(label,value)).join('')}</div><p class="help">在剩余预算和日常账户的人民币净余额中取较小值，减去本月待扣，再均分给剩余天数。待扣转为实付后不会重复计算。</p>${primary('setBudget','保存预算')}</div>`];
     }
     case 'quickEdit':return ['随手记模板',`<div class="inside"><div class="card compact">${db.quick.map((q,i)=>`<div class="quickEditRow">${btn('quickForm:'+i,ci(q.cat)+`<span class="grow"><strong>${E(q.note)}</strong><small>${E(bank(q.from).name)}</small></span>${money(q.amount)}`+I('edit',18),'row')}${btn('quick:del:'+i,I('trash',18),'quickDel','删除模板 '+q.note)}</div>`).join('')}</div>${db.quick.length<6?primary('quick:add',I('plus',18)+'添加随手记模板'):''}<p class="help">轻点首页模板会直接记录一笔支出，可在提示中撤销。最多可添加 6 项模板。</p></div>`];
     case 'hiddenRows':return hiddenRecords();
@@ -482,7 +545,7 @@ function sheetContent(){
     }
     case 'account':case 'adjust':{
       const a=bank(current),adjust=sheet==='adjust',v=a?(typeof cachedBalances==='function'?cachedBalances():F.balances(db))[a.id]:0;
-      return [adjust?'调整余额':a?'编辑账户':'添加账户',`<div class="inside"><div class="card compact">${adjust?pair('账户',E(a.name)):field('名称',input('aName',a?.name,'账户名称','text','maxlength="14"'))+field('说明',input('aDesc',a?.desc,'如 储蓄卡','text','maxlength="20"'))}${adjust?'':field('卡面',coverField())}${!a||adjust?field('人民币余额',input('aBalance',(v/100).toFixed(2),'0.00','text','inputmode="decimal" maxlength="12"')):''}</div><div id="purseSetup" class="purseWrap">${purseForm()}</div><p class="help">${adjust?'调整会修改期初余额，不会新增收支记录。':'仅存本机。请勿输入真实卡号或使用银行卡照片。'}</p>${primary('saveAccount','保存')}</div>`];
+      return [adjust?'调整余额':a?'编辑账户':'添加账户',`<div class="inside"><div class="card compact">${adjust?pair('账户',E(a.name)):field('名称',input('aName',a?.name,'账户名称','text','maxlength="14"'))+field('说明',input('aDesc',a?.desc,'如 储蓄卡','text','maxlength="20"'))}${adjust?'':field('卡面',coverField())}${!a||adjust?field('人民币余额',input('aBalance',(v/100).toFixed(2),'0.00','text','inputmode="decimal"')):''}</div><div id="purseSetup" class="purseWrap">${purseForm()}</div><p class="help">${adjust?'调整会修改期初余额，不会新增收支记录。':'仅存本机。请勿输入真实卡号或使用银行卡照片。'}</p>${primary('saveAccount','保存')}</div>`];
     }
     case 'assistant':return ['一句话记账',assistant()];
     case 'api':return ['AI 接口',apiSettings()];
@@ -520,7 +583,7 @@ function billEditor(){
   return `<div class="inside">${serviceStrip()}
   <div class="card compact">
    ${field('名称',input('bName',f.name,'例如 网易云音乐','text','maxlength="28"'))}
-   ${field('金额',input('bAmt',f.amount?f.amount/100:'','0.00','text','inputmode="decimal" maxlength="11"'))}
+   ${field('金额',input('bAmt',f.amount?f.amount/100:'','0.00','text','inputmode="decimal"'))}
    ${field('币种',choiceField('currency',f.currency,f.currency+' · '+F.currencies[f.currency]))}
    ${field('周期',choiceField('period',f.period,period(f.period)))}
    ${field('起扣日期',choiceField('start',f.start,f.start))}
@@ -551,14 +614,18 @@ function fromControl(k,t){
   const balances=typeof cachedBalances==='function'?cachedBalances():F.balances(db);
   return btn('pick:'+k,`<small>${t}</small>${brand(a.id,40)}<strong><span>${E(a.name)}</span>${I('down',15)}</strong><small>${money(balances[a.id])}</small>`,'transferEnd',t+'账户 '+a.name);
 }
+function assistantFromManual(){
+  return sheet==='assistant'&&!current?.externalShare&&historyStack.at(-1)?.name==='entry';
+}
 function assistant(){
+  const issue=sentenceIssue();
   const examples=['微信收到生活费 1500 元','昨天微信在食堂吃饭 15 元','微信向支付宝转了 200 元','Visa 花了 20 美元','万事达订阅 20 美元，实扣 145 元','这个月花了多少？'];
-  return `<div class="inside assistant"><div class="identity sentenceHead"><b>${I('ai',32)}</b><div><h2>鱼白助手</h2><small>${api?'本机优先 · 可选 AI':'文字在本机识别'}</small></div>${btn('manualHere',I('write',19)+(historyStack.at(-1)?.name==='entry'?'回到手动':'手动记账'),'manualLink')}</div>
+  return `<div class="inside assistant"><div class="identity sentenceHead"><b>${I('ai',32)}</b><div><h2>鱼白助手</h2><small>${api?'本机优先 · 可选 AI':'文字在本机识别'}</small></div>${btn('manualHere',I('write',19)+(assistantFromManual()?'回到手动':'手动记账'),'manualLink')}</div>
   <div class="card"><span class="exampleIntro">他人转入按收入记录，自己的账户之间算互转。</span><div class="examples">${examples.map(t=>btn('example:'+t,t)).join('')}</div></div>
-  <div class="replyBar"><div id="reply" class="parseReply" role="status" aria-live="polite">${E(reply)}</div>${historyStack.at(-1)?.name==='entry'?'':btn('manualCarry',I('write',15)+'带入手动','carryLink','将当前文字带入手动记账').replace('<button','<button id="manualCarryBtn"'+(reply&&inputText.trim()?'':' hidden'))}</div>
-  <textarea maxlength="360" class="sentenceInput" id="sentence" aria-label="输入消费或记账描述" placeholder="比如，昨天坐地铁花了 4 元" rows="3">${E(inputText)}</textarea>
-  ${primary('localParse','本机识别')}
-  ${api?btn('aiParse',I('ai',18)+'发送给 '+E(api.id==='custom'?api.host:api.label),'secondary')+`<p class="help">仅发送上方文字、今天的日期和固定分类说明。费用由所选服务商收取。</p>`:btn('api',I('key',17)+'配置自己的 API Key','secondary')}
+  <div class="replyBar"><div id="reply" class="parseReply" role="status" aria-live="polite">${E(issue||reply)}</div>${assistantFromManual()?'':btn('manualCarry',I('write',15)+'带入手动','carryLink','将当前文字带入手动记账').replace('<button','<button id="manualCarryBtn"'+(!issue&&reply&&inputText.trim()?'':' hidden'))}</div>
+  <textarea class="sentenceInput" id="sentence" ${clippedShare?'readonly aria-label="分享开头预览"':'aria-label="输入消费或记账描述"'} aria-describedby="reply" placeholder="比如，昨天坐地铁花了 4 元" rows="3">${E(inputText)}</textarea>
+  ${clippedShare?primary('rewriteShare','重新填写完整的一笔'):primary('localParse','本机识别')}
+  ${clippedShare?'':api?btn('aiParse',I('ai',18)+'发送给 '+E(api.id==='custom'?api.host:api.label),'secondary')+`<p class="help">仅发送上方文字、今天的日期和固定分类说明。费用由所选服务商收取。</p>`:btn('api',I('key',17)+'配置自己的 API Key','secondary')}
   </div>`;
 }
 let provider='deepseek';

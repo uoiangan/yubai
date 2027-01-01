@@ -109,13 +109,16 @@ for(const native of [false,true]){
     :`.art-${id}{background-image:url("data:image/${type};base64,${data.toString('base64')}")}`).join('\n');
   const css=['style.css','home.css','pages.css','sheets.css','edition3.css','cards.css','livefx.css','flow.css','depth.css','glass.css','private.css'].map(read).join('\n')+'\n'+art;
   if(/<\/style/i.test(css))throw Error('CSS bundle contains closing </style> tag');
-  const script=`'use strict';\nconst NATIVE=${native},leapSpec=${JSON.stringify(leap.mark)};\n`+leap.webIntro+'\n'+['core.js','savings.js','query.js','quotes.js','providers.js','symbols.js','icons.js','services.js','app.js','forex.js','screens.js','cards.js','marks.js','livefx.js','sheets.js','pickers.js','motion.js','intro.js','search.js','rows.js','glass.js','private.js','recurring.js','actions.js'].map(source).join('\n');
+  const opening=`'use strict';\nconst NATIVE=${native};\n`+read('opening.js');
+  const script=`'use strict';\nconst leapSpec=${JSON.stringify(leap.mark)};\n`+leap.webIntro+'\n'+['core.js','savings.js','query.js','quotes.js','providers.js','symbols.js','icons.js','services.js','app.js','forex.js','screens.js','cards.js','marks.js','livefx.js','sheets.js','pickers.js','motion.js','intro.js','search.js','rows.js','glass.js','private.js','recurring.js','actions.js'].map(source).join('\n');
   if(/F\.seed\(|function seed\(|校园食堂|模拟付款提醒|yubai-v1-demo-2/.test(script))throw Error('Unexpected preview data in release');
-  if(/<\/script/i.test(script))throw Error('JS bundle contains closing </script> tag');
-  new Function(script);
+  if(/<\/script/i.test(opening)||/<\/script/i.test(script))throw Error('JS bundle contains closing </script> tag');
+  new Function(opening);
+  new Function(opening+'\n'+script);
+  const openHash=crypto.createHash('sha256').update(opening).digest('base64');
   const hash=crypto.createHash('sha256').update(script).digest('base64');
-  const page=read('shell.html').replace('</body>',()=>'<template id="licenses">'+attribution.replaceAll('&','&amp;').replaceAll('<','&lt;')+'</template></body>').replace('__HASH__',hash).replace('__CONNECT__',native?"'none'":"https:").replace('__CSS__',()=>css).replace('__JS__',()=>script);
-  if(/__HASH__|__CONNECT__|__CSS__|__JS__/.test(page))throw Error('Template token not replaced');
+  const page=read('shell.html').replace('</body>',()=>'<template id="licenses">'+attribution.replaceAll('&','&amp;').replaceAll('<','&lt;')+'</template></body>').replace('__OPEN_HASH__',openHash).replace('__OPEN__',()=>opening).replace('__HASH__',hash).replace('__CONNECT__',native?"'none'":"https:").replace('__CSS__',()=>css).replace('__JS__',()=>script);
+  if(/__OPEN_HASH__|__OPEN__|__HASH__|__CONNECT__|__CSS__|__JS__/.test(page))throw Error('Template token not replaced');
   pages.push({name:native?'build/v03assets/index.html':'yubai.html',page});
 }
 const assetOutputs=[

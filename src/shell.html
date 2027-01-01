@@ -2,8 +2,15 @@
 <html lang="zh-CN"><head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
 <meta name="color-scheme" content="light dark"><meta name="theme-color" content="#edf1f6">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-__HASH__'; img-src 'self' data:; connect-src __CONNECT__; form-action 'none'; base-uri 'none'; frame-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-__OPEN_HASH__' 'sha256-__HASH__'; img-src 'self' data:; connect-src __CONNECT__; form-action 'none'; base-uri 'none'; frame-src 'none'">
 <title>鱼白 · 记账</title>
+<style>
+:root[data-opening=light]{color-scheme:light;background-color:#edf1f6}
+:root[data-opening=dark]{color-scheme:dark;background-color:#121a26}
+:root[data-opening=paper]{color-scheme:light;background-color:#fffbf5}
+:root[data-opening] body{visibility:hidden}
+</style>
+<script>__OPEN__</script>
 <style>__CSS__</style>
 </head><body>
 <div id="stage">

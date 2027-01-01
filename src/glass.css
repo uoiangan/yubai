@@ -399,8 +399,11 @@ nav .navCore i{
  nav:before,.segment i,.sheetHead,.pickerHead{background:var(--sheet)}
 }
 @media(prefers-reduced-transparency:reduce){
- nav:before,.navLens,#actionBar,#actionBar .toolLens,.segment,.segment i,.sheetHead,.pickerHead,.sheetHead:after,.pickerHead:after,.searchbox,:is(#toast,.toastExit){backdrop-filter:none}
- nav:before,.segment i,.sheetHead,.pickerHead,#actionBar,.searchbox,.segment{background:var(--sheet)}
+ /* Keep this preference stronger than the scroll, dark, and handoff states.
+    The toolbar still borrows the sheet's changing solid color. */
+ nav:before,.navLens,#actionBar,#actionBar .toolLens,.segment,.segment i,.sheetHead,.pickerHead,.sheetHead:after,.pickerHead:after,.searchbox,:is(#toast,.toastExit){backdrop-filter:none!important}
+ nav:before,.segment i,.sheetHead,.pickerHead,#actionBar,.searchbox,.segment{background:var(--sheet)!important}
+ :is(#toast,.toastExit){background-color:#111d30!important}
  #scrollEdge.active{backdrop-filter:none}
 }
 
@@ -415,6 +418,10 @@ button:active:not(:disabled){transition-duration:.11s;transition-timing-function
 :is(#toast,.toastExit){padding:5px 10px 5px 17px;justify-content:center;overflow:hidden;overflow-wrap:anywhere;gap:12px;border-radius:26px;background:#111d30e8;box-shadow:var(--inlay),var(--surfaceShadow);transition:transform .49s var(--spring),opacity .33s,visibility 0s linear .35s}
 :is(#toast.up,.toastExit){visibility:visible;backdrop-filter:blur(12px) saturate(1.35);transition:transform .49s var(--spring),opacity .33s,visibility 0s}
 :is(#toast,.toastExit) button{min-width:48px;min-height:42px;padding-inline:6px;border-radius:22px}:is(#toast,.toastExit) button:active{background:#ffffff20}:is(#toast,.toastExit):not(:has(button)){padding-right:17px}
+/* Leave the editor's close and type controls reachable on short screens. */
+@container (height < 610px){
+ :is(#toast,.toastExit)[data-seat=dialog]{top:calc(var(--top) + 1px);padding-block:1px;min-height:44px}
+}
 :root.noMotion *,:root.noMotion *:before,:root.noMotion *:after{transition:none!important;animation:none!important;scroll-behavior:auto!important}
 @media(prefers-reduced-motion:reduce){
  *,*:before,*:after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
@@ -428,29 +435,42 @@ button:active:not(:disabled){transition-duration:.11s;transition-timing-function
  .sheet[data-screen=assistant].fromManual textarea.sentenceInput{min-height:62px;flex-basis:62px}
 }
 
-/* The old colors leave with the moving panel. The only live selection
-   stays above this inert layer and below the opaque keyboard inset. */
-.paletteVeil{
- position:absolute;inset:0 0 auto;z-index:5;min-height:100%;pointer-events:none;
- background:var(--sheet);border-radius:inherit;will-change:opacity
-}
-.paletteVeil *{transition:none!important;animation:none!important;will-change:auto!important}
-.paletteVeil .segment{visibility:hidden}
-.sheet:has(>.paletteVeil) [data-segment=mode]{z-index:6}
-#layer>.sheet[data-screen=settings]:has(>.paletteVeil){transition:none!important}
-#app:has(>#layer>.paletteCover>.paletteVeil) #main{clip-path:inset(0 0 max(0px,100% - var(--visible-before-sheet)) 0)}
-#app:has(>#layer>.paletteCover>.paletteVeil) #navigation{visibility:hidden}
+/* Keep the palette on the live surface. A second composited copy could
+   lag behind the new theme, and hiding the dashboard made that frame worse. */
+.sheet[data-screen=settings],:is(#app.palettePass,#app .palettePass){color:var(--ink)}
+/* Newly mounted buttons already inherit the moving background. */
+:is(#app.palettePass,#app .palettePass) :is(.sheet,.picker) button{transition-property:transform,opacity}
+/* Inherit one timeline. Animating the inherited color again creates a
+   second transition each time the sheet's colors are sampled. */
+.sheet[data-screen=settings] [data-segment=mode] button{transition-property:transform;transition-duration:.38s;transition-timing-function:var(--spring)}
 @media(prefers-reduced-motion:no-preference){
- :root.paletteReady:not(.noMotion) .sheet[data-screen=settings] [data-segment=mode]{
-  transition-property:--ink,--muted,--rim,--tip,--rim-shadow,--milk,--glass-ink,--accent,--sheet;
-  transition-duration:.51s;transition-timing-function:ease-in-out
+ /* On the first theme change WebView may spend several frames painting.
+    Keep the exposed edge and drawer on one gently accelerating curve. */
+ :root{--settings-duration:.51s;--settings-curve:cubic-bezier(.5,.025,.58,.82);
+   --settings-fade:var(--settings-duration) var(--settings-curve)}
+ :root.paletteReady:not(.noMotion) #app:has(>#layer>.sheet[data-screen=settings]),
+ :root.paletteReady:not(.noMotion) #app:has(>#layer>.sheet[data-screen=settings]) :is(#main,#main>.hero),
+ :root.paletteReady:not(.noMotion) #app.scrolled:has(>#layer>.sheet[data-screen=settings]) #main>.panel,
+ :root.paletteReady:not(.noMotion) #app.scrolled:has(>#layer>.sheet[data-screen=settings]) #main>.panel:before{
+   transition:background-color var(--settings-fade)
  }
- :root.paletteReady:not(.noMotion) #app:has(>#layer>.sheet[data-screen=settings]){transition:background-color .51s ease-in-out}
- :root.paletteReady:not(.noMotion) #app:has(>#layer>.sheet[data-screen=settings]) #scrollEdge{transition:--card .51s ease-in-out,--bg .51s ease-in-out}
+ :root.paletteReady:not(.noMotion) #app.scrolled:has(>#layer>.sheet[data-screen=settings]) #main>.panel:after,
+ :root.paletteReady:not(.noMotion) #app.scrolled:has(>#layer>.sheet[data-screen=settings]) #main>.panel>.handle{
+   transition:background-color var(--settings-fade),--hair var(--settings-fade)
+ }
+ :root.paletteReady:not(.noMotion) #app:has(>#layer>.sheet[data-screen=settings]) #scrollEdge{
+   transition:--card var(--settings-fade),--bg var(--settings-fade)
+ }
+ :root.paletteReady:not(.noMotion) #app:has(>#layer>.sheet[data-screen=settings]) #status{
+   transition:--bg var(--settings-fade),--ink var(--settings-fade),color var(--settings-fade)
+ }
+ :root.paletteReady:not(.noMotion) #layer>.sheet[data-screen=settings]{
+   transition-duration:var(--settings-duration);transition-timing-function:var(--settings-curve)
+ }
+ :is(#parents,.leaving) .sheet[data-screen=settings] [data-segment=mode] button{transition:none}
 }
 
-/* Only interpolate the exposed surface. A covered dashboard and card stack
-   receive their final color once and remain mounted. */
+/* Interpolate the exposed surface and keep covered lists mounted. */
 @property --ink{syntax:"<color>";inherits:true;initial-value:transparent}
 @property --muted{syntax:"<color>";inherits:true;initial-value:transparent}
 @property --dim{syntax:"<color>";inherits:true;initial-value:transparent}
@@ -458,6 +478,7 @@ button:active:not(:disabled){transition-duration:.11s;transition-timing-function
 @property --deep{syntax:"<color>";inherits:true;initial-value:transparent}
 @property --bg{syntax:"<color>";inherits:true;initial-value:transparent}
 @property --card{syntax:"<color>";inherits:true;initial-value:transparent}
+@property --ticket-paper{syntax:"<color>";inherits:true;initial-value:transparent}
 @property --sheet{syntax:"<color>";inherits:true;initial-value:transparent}
 @property --bg2{syntax:"<color>";inherits:true;initial-value:transparent}
 @property --hair{syntax:"<color>";inherits:true;initial-value:transparent}
@@ -475,6 +496,86 @@ button:active:not(:disabled){transition-duration:.11s;transition-timing-function
 @property --rim-shadow{syntax:"<color>";inherits:true;initial-value:transparent}
 @property --milk{syntax:"<color>";inherits:true;initial-value:transparent}
 @property --glass-ink{syntax:"<color>";inherits:true;initial-value:transparent}
+@property --settings-night{syntax:"<number>";inherits:true;initial-value:0}
 @media(prefers-reduced-motion:no-preference){
- :root.paletteReady:not(.noMotion) :is(#layer>.sheet[data-screen=settings],#app:not(.modal)>#main){transition-property:--ink,--muted,--dim,--accent,--deep,--bg,--card,--sheet,--bg2,--hair,--hover,--glass,--gain,--warn,--amber,--wall,--spot,--rule,--shadow,--rim,--tip,--rim-shadow,--milk,--glass-ink;transition-duration:.46s;transition-timing-function:cubic-bezier(.45,0,.22,1)}
+ :root{--palette-surfaces:--dim,--bg,--card,--ticket-paper,--sheet,--bg2,--hair,--hover,--glass,--gain,--amber,--wall,--spot,--rule,--shadow,--rim,--tip,--rim-shadow,--milk,--glass-ink}
+ :root.paletteReady:not(.noMotion) #layer>.sheet[data-screen=settings]{transition-property:var(--text-transitions,--ink,--muted,--deep,--warn,--accent),var(--palette-surfaces)}
+ :is(#app,.hero).palettePass button{transition-property:transform,opacity}
+ @supports (color:color-mix(in srgb, black, white)){
+  /* Follow the actual background in either direction. Near mid-gray,
+     bring secondary labels closer to the main text before changing
+     polarity. Keep the settled colors exactly as defined in style.css. */
+  /* The toolbar, page heading and ticket can remain visible above the
+     drawer. Do not send intermediate text colors into the covered list. */
+  :root[data-theme=dark]{--settings-night:1}
+  :root.paletteReady:not(.noMotion) #app:has(>#layer>.sheet[data-screen=settings]) .paletteEdge{
+   transition:--settings-night var(--settings-fade),background-color var(--settings-fade);
+   color:var(--ink)
+  }
+  :root.paletteReady:not(.noMotion) #app:has(>#layer>.sheet[data-screen=settings]) #deck.paletteEdge{
+   transition:--settings-night var(--settings-fade),--ticket-paper var(--settings-fade),
+     --card var(--settings-fade),--dim var(--settings-fade),--rule var(--settings-fade),--spot var(--settings-fade)
+  }
+  /* The paper and scale already inherit each intermediate color. Starting
+     another transition on the selected day would replay an older frame. */
+  :root.paletteReady:not(.noMotion) #app:has(>#layer>.sheet[data-screen=settings]) #deck.paletteEdge .rail button span,
+  .palettePass .rail button span{transition:none}
+  #deck .paper{
+   --ink-weight:calc(74% + 8% * var(--settings-night));
+   --night-weight:calc(100% * var(--settings-night));
+   box-shadow:inset 0 0 0 1px color-mix(in srgb,#1513150b,#d6fff024 var(--night-weight)),
+     inset 0 calc(2px - 1px * var(--settings-night)) 0 color-mix(in srgb,#ffffff24,#ffffff1a var(--night-weight))
+  }
+  #deck .ticketShade{opacity:calc(var(--depth,0) * (.15 + .14 * var(--settings-night)))}
+  #deck :is(.ticketPrint,.stubPrice>span:last-child,.paper.only>span:not(.digits)){
+   color:color-mix(in srgb,var(--ink) var(--ink-weight),var(--muted))
+  }
+  #deck .ticketPrint span:last-child{
+   color:color-mix(in srgb,color-mix(in srgb,var(--tint) 54%,var(--ink)),color-mix(in srgb,var(--tint) 42%,white) var(--night-weight))
+  }
+  #deck .brand.generic{
+   color:color-mix(in srgb,color-mix(in srgb,var(--c) 86%,var(--ink)),color-mix(in srgb,var(--c) 70%,white) var(--night-weight))
+  }
+  :root.paletteReady:not(.noMotion) #app:has(>#layer>.sheet[data-screen=settings]) .reportSummary.paletteEdge{
+   transition:--settings-night var(--settings-fade),--card var(--settings-fade),--bg2 var(--settings-fade)
+  }
+  /* Preserve both glass finishes, including their highlight positions
+     and shadows. The toolbar uses the same clock as the sheet. */
+  :root.paletteReady:not(.noMotion) #app:has(>#layer>.sheet[data-screen=settings]) #actionBar.paletteEdge,
+  #app.palettePass #actionBar,#app #actionBar.palettePass{
+   --night:var(--settings-night);--mix:calc(100% * var(--night));
+   --railEdge:color-mix(in srgb,#2c455b58,#eef5fe3d var(--mix));
+   --railTint:color-mix(in srgb,#e4e9f12a,#181e2751 var(--mix));
+   --rimDark:color-mix(in srgb,#09234b66,#050e1b94 var(--mix));
+   --glow:color-mix(in srgb,#fffffffa,#dceafeb3 var(--mix));
+   background:
+    radial-gradient(ellipse calc(86% + 2% * var(--night)) calc(46% - 6% * var(--night))
+      at calc(46% - 3% * var(--night)) calc(106% - 1% * var(--night)),
+      color-mix(in srgb,#80a1db36,var(--tip) var(--mix)),transparent),
+    linear-gradient(171deg,color-mix(in srgb,#fffffff2,var(--rim) var(--mix)),
+      transparent calc(26% - 4% * var(--night)) 70%,var(--tip)),
+    linear-gradient(0deg,color-mix(in srgb,#1d2c4916,#24334c12 var(--mix)),
+      transparent calc(26% - 2% * var(--night)) 70%,color-mix(in srgb,#ffffff2c,#ffffff20 var(--mix))),
+    var(--railTint);
+   box-shadow:0 0 0 calc(.74px - .02px * var(--night)) var(--railEdge),
+    0 calc(2px + 1px * var(--night)) calc(5px + 2px * var(--night)) calc(-1px - 1px * var(--night)) color-mix(in srgb,#0f1f3426,#0006 var(--mix)),
+    0 10px calc(22px - 2px * var(--night)) -8px color-mix(in srgb,#0f243742,#0009 var(--mix));
+  }
+  :root.paletteReady:not(.noMotion) #app:has(>#layer>.sheet[data-screen=settings]) #actionBar.paletteEdge{
+   transition:transform .52s var(--spring),--settings-night var(--settings-fade),
+     --rim var(--settings-fade),--tip var(--settings-fade),--card var(--settings-fade),
+     --sheet var(--settings-fade)
+  }
+  :root.paletteReady:not(.noMotion) #app:has(>#layer>.sheet[data-screen=settings]) .paletteEdge,
+  :root.paletteReady:not(.noMotion) #layer>.sheet[data-screen=settings],:is(#app.palettePass,#app .palettePass){
+   --text-transitions:--settings-night;
+   --light-text:clamp(0%,(var(--settings-night) - .55) * 1250%,100%);
+   --emphasis:clamp(0%,min(var(--settings-night),1 - var(--settings-night)) * 260%,100%);
+   --ink:color-mix(in srgb,var(--day-ink),var(--night-ink) var(--light-text));
+   --muted:color-mix(in srgb,color-mix(in srgb,var(--day-muted),var(--night-muted) var(--light-text)),var(--ink) var(--emphasis));
+   --deep:color-mix(in srgb,color-mix(in srgb,var(--day-deep),var(--night-deep) var(--light-text)),var(--ink) var(--emphasis));
+   --accent:color-mix(in srgb,color-mix(in srgb,var(--day-accent),var(--night-accent) var(--light-text)),var(--ink) calc(var(--emphasis) * .72));
+   --warn:color-mix(in srgb,color-mix(in srgb,var(--day-warn),var(--night-warn) var(--light-text)),var(--ink) calc(var(--emphasis) * .72));
+  }
+ }
 }

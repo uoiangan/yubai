@@ -6,11 +6,13 @@ import android.content.ActivityNotFoundException;
 import android.content.ComponentName;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.content.res.Configuration;
 import android.database.Cursor;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Insets;
+import android.graphics.drawable.ColorDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -80,6 +82,7 @@ public class Main extends Activity {
     private static final String STATE_BACKUP_MODE = "yubai.backupMode";
     private static final String STATE_BACKUP_NAME = "yubai.backupName";
     private static final String STATE_SHARE_CONSUMED = "yubai.shareConsumed";
+    private static final String PREF_APPEARANCE = "appearance_mode";
 
     private static final class DirectByteArrayOutputStream extends ByteArrayOutputStream {
         DirectByteArrayOutputStream(int size) { super(size); }
@@ -176,17 +179,21 @@ public class Main extends Activity {
     private boolean ready;
     private FrameLayout launchCover, webArea;
     private LeapView intro;
-    private boolean introFinished, artStarted, landingReady, firstFrame, coverFading;
-    private boolean opening = true;
+    private boolean introFinished, canLand, landingReady, firstFrame, coverFading;
+    private boolean opening = true, interruptedLaunch;
     private volatile boolean nativeLaunch;
+    private volatile boolean systemNight;
     private boolean night;
+    private ColorDrawable windowSurface;
     private String shared;
+    private boolean clippedShare;
     private boolean shareConsumed;
     private Object backCallback;
     private Runnable pendingThemeSync;
     private boolean cacheChecked;
     private boolean activityStarted;
     private boolean pendingWebRecreate;
+    private TextView reloadHint, pageError;
     private int renderCrashCount;
     private long lastRenderCrashMs;
 
@@ -246,6 +253,9 @@ public class Main extends Activity {
     @SuppressWarnings("deprecation")
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
+        systemNight = isNightMode(getResources().getConfiguration());
+        String appearance = savedAppearance();
+        night = "dark".equals(appearance) || ("auto".equals(appearance) && systemNight);
         providers = new ProviderStore(getNoBackupFilesDir());
         if (saved != null) {
             requestingCover = saved.getBoolean(STATE_REQUESTING_COVER, false);
@@ -275,19 +285,21 @@ public class Main extends Activity {
         webArea = new FrameLayout(this);
         root.addView(webArea, new FrameLayout.LayoutParams(-1, -1));
         launchCover = new FrameLayout(this);
-        launchCover.setBackgroundColor(SPLASH_PAPER);
-        root.setBackgroundColor(SPLASH_PAPER);
         root.addView(launchCover, new FrameLayout.LayoutParams(-1, -1));
         if (saved == null && !Intent.ACTION_SEND.equals(getIntent().getAction())) {
+            launchCover.setBackgroundColor(SPLASH_PAPER);
+            root.setBackgroundColor(SPLASH_PAPER);
             nativeLaunch = true;
             intro = new LeapView(this, ioWorker,
-                () -> { artStarted = true; revealWhenReady(); },
-                () -> { introFinished = true; revealWhenReady(); });
+                () -> { canLand = true; revealWhenReady(); },
+                this::finishIntro);
             launchCover.addView(intro, new FrameLayout.LayoutParams(-1, -1));
         } else {
             introFinished = true;
+            launchCover.setBackgroundColor(night ? DARK_BG : LIGHT_BG);
         }
         setContentView(root);
+        if (!nativeLaunch) setThemeColors(night);
         root.setOnApplyWindowInsetsListener(this::applyInsets);
         root.requestApplyInsets();
 
@@ -303,11 +315,13 @@ public class Main extends Activity {
     @SuppressLint("SetJavaScriptEnabled")
     private void initWebView(boolean hideDuringIntro) {
         ready = false;
+        clearReloadHint();
+        pageError = null;
         webArea.removeAllViews();
         WebView v = new WebView(this);
         web = v;
         if (hideDuringIntro) v.setVisibility(View.INVISIBLE);
-        int bg = launchCover != null ? SPLASH_PAPER : (night ? DARK_BG : LIGHT_BG);
+        int bg = nativeLaunch ? SPLASH_PAPER : (night ? DARK_BG : LIGHT_BG);
         v.setBackgroundColor(bg);
         webArea.addView(v, new FrameLayout.LayoutParams(-1, -1));
 
@@ -369,10 +383,18 @@ public class Main extends Activity {
                         return;
                     }
                     ready = true;
+                    view.evaluateJavascript("window.yubaiSystemTheme(" + systemNight + ")", null);
                     web.evaluateJavascript("window.yubaiInsets(..." + safeArea + ")", null);
                     deliver();
                     flushPendingResults();
                     revealWhenReady();
+                    if (reloadHint != null && reloadHint.getParent() == webArea) {
+                        view.postVisualStateCallback(2, new WebView.VisualStateCallback() {
+                            @Override public void onComplete(long id) {
+                                if (web == view) clearReloadHint();
+                            }
+                        });
+                    }
                 });
             }
 
@@ -382,6 +404,7 @@ public class Main extends Activity {
                     + " priority=" + (detail == null ? -1 : detail.rendererPriorityAtExit()));
                 if (view != web) return true;
                 ready = false;
+                clearReloadHint();
                 cancelPendingThemeSync();
                 cancelDetached(activeRequest.getAndSet(null));
                 cancelDetached(activeQuotes.getAndSet(null));
@@ -425,16 +448,55 @@ public class Main extends Activity {
             clearArtCacheIfUpgraded(v);
         }
         v.loadUrl(INDEX);
+        if (!nativeLaunch) scheduleLoadHint(v);
+    }
+
+    private void scheduleLoadHint(WebView page) {
+        // The unillustrated launch cover stays up until the first committed
+        // frame. A renderer replacement uses webArea and has no such cover.
+        final FrameLayout cover = launchCover;
+        page.postDelayed(() -> {
+            if (page != web || page.getParent() != webArea || isFinishing() || isDestroyed()
+                    || pageError != null || reloadHint != null || launchCover != cover
+                    || (cover == null ? ready : coverFading)) return;
+            showLoadHint(cover);
+        }, 350);
+    }
+
+    private void showLoadHint(FrameLayout cover) {
+        reloadHint = new TextView(Main.this);
+        reloadHint.setGravity(Gravity.CENTER);
+        reloadHint.setTextSize(15);
+        reloadHint.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        reloadHint.setText(cover == null ? "正在重新加载鱼白…" : "正在打开鱼白…");
+        paintReloadHint(night);
+        (cover == null ? webArea : cover).addView(reloadHint, new FrameLayout.LayoutParams(-1, -1));
+    }
+
+    private void paintReloadHint(boolean dark) {
+        if (reloadHint == null) return;
+        reloadHint.setTextColor(dark ? Color.parseColor("#BAC9DF") : Color.parseColor("#465E79"));
+        reloadHint.setBackgroundColor(dark ? DARK_BG : LIGHT_BG);
+    }
+
+    private void clearReloadHint() {
+        if (reloadHint == null) return;
+        if (reloadHint.getParent() instanceof FrameLayout) {
+            ((FrameLayout) reloadHint.getParent()).removeView(reloadHint);
+        }
+        reloadHint = null;
     }
 
     private void showFatalPageError(String message, boolean allowTapReload) {
+        ready = false;
+        clearReloadHint();
         nativeLaunch = false;
         if (intro != null) { intro.release(); intro = null; }
         final TextView tv = new TextView(Main.this);
         tv.setGravity(Gravity.CENTER);
         tv.setPadding(64, 64, 64, 64);
-        tv.setTextColor(night ? Color.parseColor("#EFF4FC") : Color.parseColor("#254E82"));
-        tv.setBackgroundColor(launchCover != null ? SPLASH_PAPER : (night ? DARK_BG : LIGHT_BG));
+        pageError = tv;
+        applyWindowAppearance(night);
         tv.setTextSize(16);
         tv.setText(message);
         if (allowTapReload) {
@@ -475,20 +537,57 @@ public class Main extends Activity {
         outState.putBoolean(STATE_SHARE_CONSUMED, shareConsumed);
     }
 
+    private void finishIntro() {
+        introFinished = true;
+        if (intro != null && intro.skipped() && launchCover != null && !coverFading) {
+            // The animation may have ended before a late tap. Its SurfaceView
+            // is drawn above the window, so recoloring the container alone
+            // would leave the artwork on the screen.
+            intro.release();
+            launchCover.removeView(intro);
+            intro = null;
+            nativeLaunch = false;
+            interruptedLaunch = true;
+            final boolean prepared = firstFrame;
+            firstFrame = landingReady = false;
+            applyWindowAppearance(night);
+            if (!prepared && web != null) {
+                // Submit the themed cover before starting the expensive first
+                // WebView draw. A delayed TextView can miss that frame entirely.
+                final WebView page = web;
+                final FrameLayout cover = launchCover;
+                opening = false;
+                showLoadHint(cover);
+                afterWindowFrame(() -> {
+                    if (web != page || launchCover != cover || pageError != null) return;
+                    opening = true;
+                    revealWhenReady();
+                });
+                return;
+            }
+            opening = true;
+        }
+        revealWhenReady();
+    }
+
     private void revealWhenReady() {
-        if (!ready || web == null || launchCover == null || (!artStarted && !introFinished)) return;
+        if (!ready || web == null || launchCover == null || (!canLand && !introFinished)) return;
         if (!opening) {
             if (firstFrame && introFinished) fadeCover();
             return;
         }
         opening = false;
-        if (intro != null) {
-            // The opaque Android cover stays in place while the home page is composed.
-            web.setVisibility(View.VISIBLE);
-            // The page prepares the identical last frame before it can be exposed.
-            // Its animation clock must not run while the native surface still covers it.
-            web.evaluateJavascript("window.yubaiPrepareLanding(" + (!intro.skipped()) + ")", ok -> {
-                if (web == null) return;
+        if (intro != null || interruptedLaunch) {
+            // A skip can arrive while the page is preparing a paper landing.
+            // Discard the old callback and release that landing under cover.
+            final WebView page = web;
+            final LeapView artwork = intro;
+            page.setVisibility(View.VISIBLE);
+            String prepare = interruptedLaunch
+                    ? "window.yubaiLand(true);window.yubaiPrepareLanding(false)"
+                    : "window.yubaiPrepareLanding(true)";
+            page.evaluateJavascript(prepare, ok -> {
+                if (web != page || intro != artwork || launchCover == null) return;
                 landingReady = "true".equals(ok);
                 commitFirstFrame();
             });
@@ -499,21 +598,31 @@ public class Main extends Activity {
 
     private void commitFirstFrame() {
         if (web == null || root == null) return;
-        web.postVisualStateCallback(1, new WebView.VisualStateCallback() {
+        final WebView page = web;
+        final LeapView artwork = intro;
+        final Runnable committed = () -> {
+            if (web == page && intro == artwork && launchCover != null) frameCommitted();
+        };
+        page.postVisualStateCallback(1, new WebView.VisualStateCallback() {
             @Override public void onComplete(long requestId) {
-                if (web == null || root == null) return;
-                web.setVisibility(View.VISIBLE);
+                if (web != page || intro != artwork || root == null || launchCover == null) return;
+                page.setVisibility(View.VISIBLE);
                 // Hold the supplied final artwork until the first home frame is actually submitted.
-                if (root.isHardwareAccelerated()) {
-                    root.getViewTreeObserver().registerFrameCommitCallback(() -> {
-                        if (root != null) root.post(Main.this::frameCommitted);
-                    });
-                    root.invalidate();
-                } else {
-                    root.postOnAnimation(Main.this::frameCommitted);
-                }
+                afterWindowFrame(committed);
             }
         });
+    }
+
+    private void afterWindowFrame(Runnable committed) {
+        final View target = root;
+        if (target.isHardwareAccelerated()) {
+            target.getViewTreeObserver().registerFrameCommitCallback(() -> {
+                if (target == root) target.post(committed);
+            });
+            target.invalidate();
+        } else {
+            target.postOnAnimation(committed);
+        }
     }
 
     private void frameCommitted() {
@@ -531,6 +640,7 @@ public class Main extends Activity {
     private void fadeCover() {
         if (web == null || launchCover == null || coverFading) return;
         coverFading = true;
+        clearReloadHint();
         final FrameLayout cover = launchCover;
         final boolean skip = intro == null || intro.skipped();
         if (landingReady) {
@@ -541,9 +651,12 @@ public class Main extends Activity {
             web.evaluateJavascript("window.yubaiLand(" + skip + ")", null);
             cancelPendingThemeSync();
             if (night && !skip) {
+                // The landing artwork still wants dark icons for a moment.
+                // The surfaces underneath must already match the first frame.
+                paintThemeSurfaces(night);
                 pendingThemeSync = () -> {
                     pendingThemeSync = null;
-                    if (web != null) setThemeColors(night);
+                    if (web != null) setSystemBarAppearance(night);
                 };
                 root.postDelayed(pendingThemeSync, 405);
             } else {
@@ -1061,12 +1174,55 @@ public class Main extends Activity {
         else if (requestCode == BACKUP_IMPORT) handleBackupImportResult(resultCode, data);
     }
 
-    @SuppressWarnings("deprecation")
+    private android.content.SharedPreferences appearancePreferences() {
+        // getPreferences() follows the entry component. A launcher alias and
+        // ACTION_SEND can target the same activity but get different files.
+        // Always use the original launcher's private file, across all icons.
+        return getSharedPreferences("Main", MODE_PRIVATE);
+    }
+
+    private String savedAppearance() {
+        return appearancePreferences().getString(PREF_APPEARANCE, "auto");
+    }
+
+    private void applyWindowAppearance(boolean dark) {
+        night = dark;
+        if (launchCover != null && !coverFading) {
+            if (nativeLaunch) return; // Keep the artwork on its own paper.
+            launchCover.setBackgroundColor(dark ? DARK_BG : LIGHT_BG);
+        }
+        cancelPendingThemeSync();
+        setThemeColors(dark);
+    }
+
     private void setThemeColors(boolean dark) {
-        // Keep the underlying surfaces aligned with the active theme so dark IME/resize never flashes white.
+        paintThemeSurfaces(dark);
+        setSystemBarAppearance(dark);
+    }
+
+    private void paintThemeSurfaces(boolean dark) {
+        // IME resizing and WebView frame replacement can expose distinct layers.
+        // The opaque launch cover owns its paper colour independently.
         int bg = dark ? DARK_BG : LIGHT_BG;
-        if (root != null && launchCover == null) root.setBackgroundColor(bg);
-        if (web != null && launchCover == null) web.setBackgroundColor(bg);
+        if (windowSurface == null) {
+            windowSurface = new ColorDrawable(bg);
+            getWindow().setBackgroundDrawable(windowSurface);
+        } else {
+            windowSurface.setColor(bg);
+        }
+        if (root != null) root.setBackgroundColor(bg);
+        if (webArea != null) webArea.setBackgroundColor(bg);
+        if (web != null) web.setBackgroundColor(bg);
+        paintReloadHint(dark);
+        // A failed load leaves only native UI; there is no page to repaint it.
+        if (pageError != null) {
+            pageError.setTextColor(dark ? Color.parseColor("#EFF4FC") : Color.parseColor("#254E82"));
+            pageError.setBackgroundColor(bg);
+        }
+    }
+
+    @SuppressWarnings("deprecation")
+    private void setSystemBarAppearance(boolean dark) {
         // The page itself paints the status and navigation regions, including scrims.
         if (Build.VERSION.SDK_INT >= 30) {
             WindowInsetsController control = getWindow().getInsetsController();
@@ -1104,14 +1260,16 @@ public class Main extends Activity {
             int end = Math.min(text.length(), 360);
             if (end > 0 && end < text.length() && Character.isHighSurrogate(text.charAt(end - 1))) end--;
             shared = text.substring(0, end);
+            clippedShare = end < text.length();
             deliver();
         }
     }
 
     private void deliver() {
         if (shared == null || !ready || web == null) return;
-        web.evaluateJavascript("window.yubaiShare(" + jsQuote(shared) + ")", null);
+        web.evaluateJavascript("window.yubaiShare(" + jsQuote(shared) + "," + clippedShare + ")", null);
         shared = null;
+        clippedShare = false;
     }
 
     private void handleBack() {
@@ -1138,6 +1296,24 @@ public class Main extends Activity {
         }
     }
 
+    private static boolean isNightMode(Configuration config) {
+        return (config.uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+    }
+
+    @Override public void onConfigurationChanged(Configuration config) {
+        super.onConfigurationChanged(config);
+        boolean dark = isNightMode(config);
+        if (systemNight == dark) return;
+        systemNight = dark;
+        if (web != null && ready) {
+            web.evaluateJavascript("window.yubaiSystemTheme(" + dark + ")", null);
+        } else if ("auto".equals(savedAppearance())) {
+            // During a rebuild there is no live page to update the loading
+            // surface. The new page also receives systemNight when ready.
+            applyWindowAppearance(dark);
+        }
+    }
+
     @Override protected void onResume() {
         super.onResume();
         if (web != null && ready) web.evaluateJavascript("window.yubaiResume()", null);
@@ -1156,7 +1332,9 @@ public class Main extends Activity {
     }
 
     @Override protected void onDestroy() {
+        pageError = null;
         ready = false;
+        clearReloadHint();
         cancelPendingThemeSync();
         if (Build.VERSION.SDK_INT >= 33 && backCallback != null) {
             getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback((OnBackInvokedCallback) backCallback);
@@ -1302,15 +1480,23 @@ public class Main extends Activity {
 
         @JavascriptInterface public String insets() { return safeArea; }
         @JavascriptInterface public boolean launching() { return nativeLaunch; }
+        @JavascriptInterface public boolean systemDark() { return systemNight; }
+        @JavascriptInterface public String appearanceMode() {
+            return savedAppearance();
+        }
         @JavascriptInterface public boolean motionEnabled() { return android.animation.ValueAnimator.areAnimatorsEnabled(); }
+
+        @JavascriptInterface public void rememberAppearance(String mode) {
+            if (!"auto".equals(mode) && !"light".equals(mode) && !"dark".equals(mode)) return;
+            android.content.SharedPreferences prefs = appearancePreferences();
+            if (!mode.equals(prefs.getString(PREF_APPEARANCE, null))) {
+                prefs.edit().putString(PREF_APPEARANCE, mode).apply();
+            }
+        }
 
         @JavascriptInterface public void dark(boolean dark) {
             runOnUiThread(() -> {
-                night = dark;
-                if (web != null && launchCover == null) {
-                    cancelPendingThemeSync();
-                    setThemeColors(dark);
-                }
+                if (web != null) applyWindowAppearance(dark);
             });
         }
 

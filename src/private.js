@@ -149,7 +149,7 @@ const Vault=(()=>{
       case 'goal':{
         const held=Savings.balance(s.log);
         return `<div class="goalEdit">${subtitle('目标金额 · 人民币')}
-          <label class="safeInput"><span>¥</span>${input('goalAmount',s.draftGoal,'例如 10000','text','maxlength="11" inputmode="decimal" aria-label="攒钱目标金额"')}</label>
+          <label class="safeInput"><span>¥</span>${input('goalAmount',s.draftGoal,'例如 10000','text','inputmode="decimal" aria-label="攒钱目标金额"')}</label>
           <p class="safeLimit">已攒下 ${amount(held)}<span id="goalHint" class="goalHint" aria-live="polite">${goalHint(held,s.draftGoal)}</span></p>
           ${notice()}${primary('vaultSetGoal','保存目标')}
           ${s.goal?btn('vaultDropGoal','移除目标','goalRemove'):''}
@@ -163,7 +163,7 @@ const Vault=(()=>{
         const held=Savings.balance(s.log),cash=cachedBalances();
         const label=save?'从哪个账户存入':'取回到哪个账户';
         return `${subtitle(save?'存入金额 · 人民币':'取出金额 · 人民币')}
-          <label class="safeInput"><span>¥</span>${input('safeMoney',s.raw,'0.00','text','maxlength="11" inputmode="decimal" aria-label="金额"')}</label>
+          <label class="safeInput"><span>¥</span>${input('safeMoney',s.raw,'0.00','text','inputmode="decimal" aria-label="金额"')}</label>
           <div class="safeLimit">${save?'账户可存 '+amount(Math.max(0,cash[s.account])):'最多取出 '+amount(held)}</div>
           <div class="safeLabel">${label}</div>
           <div class="safeAccounts" role="group" aria-label="${label}">${db.accounts.map(a=>btn('vaultAccount:'+a.id,
@@ -315,7 +315,7 @@ const Vault=(()=>{
       if(localStorage.getItem(key)!==encoded)throw Error('本机存储被并发修改，请刷新后核对。');
     }
     catch(e){throw Error(e?.message?.includes('并发')?e.message:'本机保存失败，余额和记录均未更改。请检查存储空间。',{cause:e})}
-    db=next;undo=null;s.snapshot=encoded;lastSavedRaw=encoded;
+    db=next;undo=null;s.snapshot=encoded;recordLedgerWrite(encoded);
     bumpViewCache();checkStorageQuota(encoded.length);
   }
   function checkBackoff(){

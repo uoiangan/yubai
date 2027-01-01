@@ -2,6 +2,8 @@
 #layer,#pickerLayer,.leaving{position:absolute;inset:0;z-index:9;display:flex;align-items:flex-end;pointer-events:none}
 #pickerLayer{z-index:11}
 .leaving{z-index:12;pointer-events:none}
+/* A returning child stays above its parent (9), below a live picker (11). */
+.leaving[data-owner=layer]{z-index:10}
 .leaving.dismissed,.leaving.retiring{z-index:8}
 .leaving.retiring[data-owner=pickerLayer]{z-index:10}
 #layer>*,#pickerLayer>*{pointer-events:auto}
@@ -51,6 +53,10 @@
 .backupActions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
 .backupActions>button{margin-top:0;white-space:nowrap}
 .backupActions>button:last-child:nth-child(odd){grid-column:1/-1}
+.inside>.card.recoverCard{padding:14px 12px}
+.recoverCard .backupActions{display:flex;flex-wrap:wrap}
+.recoverCard .backupActions>button{flex:1 1 8.7em;width:auto;padding-inline:8px;gap:6px}
+.recoverCard .backupActions>button:last-child{flex-basis:100%}
 .backupSummary .backupActions{grid-template-columns:minmax(0,1.55fr) minmax(0,.65fr)}
 @container (max-width:345px){.backupSummary .backupActions{grid-template-columns:1fr}}
 .clearSearch{width:30px;height:30px;border-radius:50%;color:var(--muted);flex:none;position:relative}

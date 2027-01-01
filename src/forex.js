@@ -4,7 +4,9 @@ const localAmount=(n,c)=>db.hidden?'••••':(n<0?'−':'')+amt(n,F.wholeCu
 const pocketCodes=a=>Object.keys(a?.fx||{});
 const isFx=r=>r.currency&&r.currency!=='CNY';
 const valueLabel=r=>isFx(r)?(r.quote?.derived==='foreign'&&!db.hidden?'≈ ':'')+r.currency+' '+localAmount(r.foreign,r.currency):money(r.amount);
-const numberInput=(id,v,ph='0.00',signed=false)=>input(id,v,ph,'text',`inputmode="${signed?'text':'decimal'}" maxlength="12"`);
+// Native maxlength silently turns a pasted invalid amount into a valid
+// prefix. Pass the entire text to the currency-aware validator.
+const numberInput=(id,v,ph='0.00',signed=false)=>input(id,v,ph,'text',`inputmode="${signed?'text':'decimal'}"`);
 let accountPurses=null,tradeForm=null;
 function preparePurses(a){
   const funds=a?cachedPockets()[a.id]:{};

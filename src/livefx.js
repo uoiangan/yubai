@@ -55,19 +55,22 @@ function fxDetail(r){
 }
 const fxCard=a=>a&&(a.id==='bank'||!F.ids.includes(a.id)||issuerOf(a)||a.skin==='atelier'||sample(a.skin)||pocketCodes(a).length);
 function cardForSentence(s,currency){
-  const full=s.normalize('NFKC'),tail=full.match(F.tailPattern)?.[1];
+  const full=s.normalize('NFKC'),suffix=full.match(F.tailPattern),tail=suffix?.[1];
+  // A partial or second suffix must not fall back to the only card in the wallet.
+  if(/尾号|后四位|末四位|尾数/.test(suffix?full.replace(suffix[0],''):full))return '';
   // A city can be a place of purchase. Require an unambiguous bank designation.
   const stated=Object.entries(issuers).filter(([id,[label,en,alias]])=>id!=='amex'&&(
     full.toLowerCase().includes(label.toLowerCase())||alias.endsWith('行')&&full.includes(alias)||
     en.length>=3&&/^[a-z]+$/i.test(en)&&new RegExp('(?:^|[^a-z])'+en+'(?![a-z])','i').test(full)));
+  if(stated.length>1)return '';
   const accounts=db.accounts.map(a=>{
     const issuer=issuers[issuerOf(a)],design=a.skin==='atelier'?cardDesign(a):null;
     const network=design?.network==='word'?X.network(design.word):design?.network||sample(a.skin)?.[1]||X.network(a.name);
     const aka=issuer?.[2];
-    return {id:a.id,name:a.name,issuer:issuer?.[0],aka:aka&&!['上海','北京','宁波'].includes(aka)?aka:'',network,fx:a.fx,card:!!fxCard(a)};
-  }).filter(a=>(!stated.length||stated.some(([,b])=>a.issuer===b[0]))&&(!tail||new RegExp('(^|[^0-9])'+tail+'($|[^0-9])').test(a.name+' '+(bank(a.id).desc||''))));
+    return {id:a.id,name:a.name,desc:a.desc,issuer:issuer?.[0],aka:aka&&!['上海','北京','宁波'].includes(aka)?aka:'',network,fx:a.fx,card:!!fxCard(a)};
+  });
   const context=historyStack.at(-1)?.form?.draft?.from||(tab==='wallet'?walletId:'');
-  return X.pickAccount(s,accounts,currency,context);
+  return X.pickAccount(s,accounts,currency,context,{issuer:stated[0]?.[1][0],tail});
 }
 function settlementFor(a,c,r=null){
   return F.settlement(db,a,c,r);

@@ -23,7 +23,29 @@ npx playwright install chromium
 npm run test:ui
 ```
 
-测试使用虚构账本，覆盖不同屏幕尺寸下的钱包、日历、账单左滑和底部导航栏。动画测试检查元素在指定时间的位置和可见性，不能用来推算真机帧率。
+测试使用隔离的虚构账本，覆盖钱包、日历、账单左滑、底栏、抽屉、键盘、报告和多个标签页。主题测试会切换深浅色，检查抽屉叠放、进入和退出时的像素及中途拖动的位置。另有周期账单关联、删除和撤销的交互检查。动画测试使用指定时刻的画面，不能用来推算真机帧率。
+
+跟随系统时，`node test/system-palette.cjs` 检查页面和抽屉的背景与文字，`node test/system-interrupt.cjs` 在不同进度中断动画并核对返回后的状态。还应在 Android 上连续打开预算、备份和周期账单，核对标题到达顶部时列表下方是否仍露出主页。
+
+修改备份恢复时，运行 `node test/restore-settings.cjs` 检查设置中可见的选项和预算遮罩。再运行 `node test/restore-newer.cjs` 和 `node test/restore-transfer.cjs`，检查预览后新增记录或转账时，旧确认是否仍能写入。
+
+运行 `node test/opening-paint.cjs` 可单独检查加载中的底色。测试在本地分段传入构建后的页面，分别停在样式表解析期间和主脚本之前。设置环境变量 `PAINT_HOLD=1` 可加入两秒人为等待。正常网页保留鱼跃开屏，内嵌页和减少动态效果的网页按账本偏好显示。修改首屏逻辑后需重新构建，两个脚本各有独立的内容安全策略摘要。
+
+在 Android 设备上复核时，可以在「设置」切到深色，马上打开「每月预算」，唤起键盘再收起，随后返回并打开「本地备份」。换成浅色再做一次。最后选择「系统」，在抽屉打开时修改系统外观，检查表单内容、四周底色和状态栏图标。
+
+连续点按外观按钮时，可用 `node test/palette-handoff.cjs` 检查换层前后的瞬时色差，`node test/palette-return.cjs` 检查退场层，`node test/palette-live.cjs` 用自然时钟检查收尾。浏览器内部读到的颜色可能没有出现在设备屏幕上。低性能设备还应检查实际录屏，分开记录「固定主题下出现反色」和「主动换色时跳过过渡帧」。
+
+金额输入检查使用隔离账本。`node test/expression-fit.cjs` 逐字符检查断行，`node test/expression-motion.cjs` 检查按键后的稳定位置。`node test/entry-overflow.cjs` 检查超限后继续输入、保存和切换表单，`node test/entry-correct.cjs` 检查保留、纠正和下一笔金额。
+
+用 `node test/palette-seam.cjs` 逐条检查设置上方露出的画面，包括滚动中途、两种纸面交界和报告统计卡片。`node test/palette-covered.cjs` 确认被完全遮住的区域没有逐帧更新文字颜色。
+
+通过 `node test/palette-toolbar.cjs`、`node test/palette-paper.cjs` 和 `node test/system-strip.cjs` 核对工具栏、叠票和日期尺。`node test/touch-appearance.cjs` 用触屏事件进入设置和子抽屉。`node test/reduced-glass.cjs` 与 `node test/palette-preference.cjs` 分别测试减少透明度和动画中途关闭。
+
+用 `node test/money-insert.cjs` 和 `node test/money-pockets.cjs` 模拟浏览器整段输入金额。直接给 value 赋值无法复现原生长度截断。`node test/assistant-clipped.cjs` 检查不完整分享和直接输入的边界，只使用本地请求替身。
+
+`node test/amount-separator.cjs` 检查异常输入不会生成草稿或触发模拟请求。`node test/manual-units.cjs` 校验手动预填与实际余额，`node test/manual-uncertain.cjs` 检查不明金额保持为空。
+
+`node test/budget-rollover.cjs` 检查跨月、闰年和自动记账对当前预算草稿的影响。`node test/preview-live.cjs` 和 `node test/restore-newer.cjs` 分别检查备份预览显示和实际写入保护。
 
 ## Android 版
 
